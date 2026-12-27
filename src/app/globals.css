@@ -1,2 +1,15 @@
 @import "tailwindcss";
+:root {
+  --bg-linen: #f6f2ea;
+  --bg-paper: #fffdf9;
+  --ink-forest: #13221c;
+  --accent-rust: #b84a27;
+  --accent-brass: #d49b27;
+  --line-warm: #e3dacb;
+}
 
+html,
+body {
+  background-color: var(--bg-linen);
+  color: var(--ink-forest);
+}
