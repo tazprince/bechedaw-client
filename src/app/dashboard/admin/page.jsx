@@ -1,14 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, Clock } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, XCircle, Clock, ArrowUpRight } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import DashShell from "@/components/DashShell";
 import { apiRequest } from "@/lib/api";
+import { ADMIN_NAV } from "@/lib/dashboardNav";
 
-const ADMIN_NAV = [
-  { href: "/dashboard/admin", label: "Overview & Moderation" },
-  { href: "/listings", label: "Public Bazaar" },
+const ADMIN_SECTIONS = [
+  { href: "/dashboard/admin/users", label: "Manage Users", desc: "Search, ban/unban, promote sellers" },
+  { href: "/dashboard/admin/sellers", label: "Manage Sellers", desc: "Approve or reject applications" },
+  { href: "/dashboard/admin/listings", label: "Manage Listings", desc: "Moderate, feature, remove items" },
+  { href: "/dashboard/admin/categories", label: "Manage Categories", desc: "CRUD & safe delete checks" },
+  { href: "/dashboard/admin/orders", label: "Manage Orders", desc: "Filter, inspect, refunds" },
+  { href: "/dashboard/admin/transactions", label: "Transactions", desc: "Payment logs & revenue" },
+  { href: "/dashboard/admin/reviews", label: "Manage Reviews", desc: "Remove abusive reviews" },
 ];
 
 function StatusBadge({ status }) {
@@ -40,7 +47,16 @@ function StatusBadge({ status }) {
   );
 }
 
+async function fetchAdminStats() {
+  try {
+    return await apiRequest("/admin/stats");
+  } catch {
+    return await apiRequest("/stats");
+  }
+}
+
 function AdminDashboardContent() {
+  const [profile, setProfile] = useState(null);
   const [stats, setStats] = useState(null);
   const [listings, setListings] = useState([]);
   const [sellerApps, setSellerApps] = useState([]);
@@ -53,11 +69,16 @@ function AdminDashboardContent() {
     setLoading(true);
     setListingsError("");
 
-    const [statsRes, listingsRes, appsRes] = await Promise.allSettled([
-      apiRequest("/admin/stats"),
+    const [meRes, statsRes, listingsRes, appsRes] = await Promise.allSettled([
+      apiRequest("/users/me"),
+      fetchAdminStats(),
       apiRequest("/admin/listings"),
       apiRequest("/admin/seller-applications"),
     ]);
+
+    if (meRes.status === "fulfilled") {
+      setProfile(meRes.value?.user || meRes.value || null);
+    }
 
     if (statsRes.status === "fulfilled") {
       setStats(statsRes.value?.stats || statsRes.value);
@@ -132,6 +153,7 @@ function AdminDashboardContent() {
       title="Admin Control"
       subtitle="Platform aggregation KPIs, seller approvals, and listing moderation."
       role="admin"
+      userProfile={profile}
       navItems={ADMIN_NAV}
     >
       {notice ? (
@@ -166,6 +188,26 @@ function AdminDashboardContent() {
             {stats?.pendingSellers ??
               sellerApps.filter((a) => a.status === "pending").length}
           </p>
+        </div>
+      </div>
+
+      {/* Admin Sections */}
+      <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
+        <h2 className="text-lg font-black">Management Sections</h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {ADMIN_SECTIONS.map((sec) => (
+            <Link
+              key={sec.href}
+              href={sec.href}
+              className="group rounded-2xl border border-[#e3dacb] bg-[#fffdf9] p-4 transition hover:border-[#13221c]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-black text-[#13221c]">{sec.label}</p>
+                <ArrowUpRight className="h-4 w-4 text-[#13221c]/50 transition group-hover:text-[#b84a27]" />
+              </div>
+              <p className="mt-1 text-xs text-[#13221c]/65">{sec.desc}</p>
+            </Link>
+          ))}
         </div>
       </div>
 
