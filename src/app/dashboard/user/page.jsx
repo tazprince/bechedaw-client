@@ -1,0 +1,197 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import AuthGuard from "@/components/AuthGuard";
+import DashShell from "@/components/DashShell";
+import { apiRequest } from "@/lib/api";
+
+const USER_NAV = [
+  { href: "/dashboard/user", label: "Overview & Orders" },
+  { href: "/listings", label: "Browse Bazaar" },
+];
+
+function UserDashboardContent() {
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [businessDescription, setBusinessDescription] = useState("");
+  const [submittingSeller, setSubmittingSeller] = useState(false);
+
+  async function loadOrders() {
+    setLoading(true);
+    try {
+      const res = await apiRequest("/orders/my");
+      setOrders(Array.isArray(res) ? res : res?.orders || res?.data || []);
+    } catch {
+      setOrders([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadOrders();
+  }, []);
+
+  async function handleMarkDelivered(orderId) {
+    setNotice("");
+    try {
+      await apiRequest(`/orders/${orderId}/deliver`, { method: "PATCH" });
+      setNotice("Order marked as delivered. You can now leave a review.");
+      loadOrders();
+    } catch (err) {
+      setNotice(err.message || "Could not update order.");
+    }
+  }
+
+  async function handleBecomeSeller(e) {
+    e.preventDefault();
+    setNotice("");
+    setSubmittingSeller(true);
+    try {
+      await apiRequest("/seller-applications", {
+        method: "POST",
+        body: {
+          businessName: businessName.trim(),
+          businessDescription: businessDescription.trim(),
+        },
+      });
+      setNotice("Seller application submitted for admin review.");
+      setBusinessName("");
+      setBusinessDescription("");
+    } catch (err) {
+      setNotice(err.message || "Application failed.");
+    } finally {
+      setSubmittingSeller(false);
+    }
+  }
+
+  const paidCount = orders.filter((o) => o.paymentStatus === "paid").length;
+  const totalSpent = orders
+    .filter((o) => o.paymentStatus === "paid")
+    .reduce((sum, o) => sum + Number(o.amount || 0), 0);
+
+  return (
+    <DashShell
+      title="Buyer Desk"
+      subtitle="Track Stripe payments, confirm deliveries, and apply to sell."
+      navItems={USER_NAV}
+    >
+      {notice ? (
+        <div className="rounded-2xl border border-[#d49b27] bg-[#fffdf9] px-4 py-3 text-xs font-bold">
+          {notice}
+        </div>
+      ) : null}
+
+      {/* KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">Total Orders</p>
+          <p className="mt-2 font-mono text-2xl font-black">{orders.length}</p>
+        </div>
+        <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">Paid Orders</p>
+          <p className="mt-2 font-mono text-2xl font-black text-[#b84a27]">{paidCount}</p>
+        </div>
+        <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">Total Spent</p>
+          <p className="mt-2 font-mono text-2xl font-black">৳{totalSpent.toLocaleString()}</p>
+        </div>
+      </div>
+
+      {/* Orders Table */}
+      <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
+        <h2 className="text-lg font-black">My Orders</h2>
+        {loading ? (
+          <div className="mt-4 h-32 animate-pulse rounded-2xl bg-[#f6f2ea]" />
+        ) : orders.length ? (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#e3dacb] text-[#13221c]/60">
+                  <th className="py-2.5 pr-3">Order</th>
+                  <th className="py-2.5 pr-3">Amount</th>
+                  <th className="py-2.5 pr-3">Payment</th>
+                  <th className="py-2.5 pr-3">Status</th>
+                  <th className="py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order._id || order.id} className="border-b border-dashed border-[#e3dacb]">
+                    <td className="py-3 pr-3 font-mono font-bold">
+                      {(order._id || order.id || "").slice(-6)}
+                    </td>
+                    <td className="py-3 pr-3 font-mono">
+                      ৳{Number(order.amount || 0).toLocaleString()}
+                    </td>
+                    <td className="py-3 pr-3 uppercase">{order.paymentStatus}</td>
+                    <td className="py-3 pr-3 uppercase">{order.status}</td>
+                    <td className="py-3 text-right">
+                      {order.status === "shipped" ? (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkDelivered(order._id || order.id)}
+                          className="rounded-full bg-[#13221c] px-3 py-1 font-bold text-[#fffdf9] hover:bg-[#b84a27]"
+                        >
+                          Confirm Delivery
+                        </button>
+                      ) : (
+                        <span className="text-[#13221c]/45">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="mt-4 text-xs text-[#13221c]/60">No orders yet.</p>
+        )}
+      </div>
+
+      {/* Become a Seller */}
+      <form
+        onSubmit={handleBecomeSeller}
+        className="space-y-3 rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6"
+      >
+        <h2 className="text-lg font-black">Become a Seller</h2>
+        <p className="text-xs text-[#13221c]/65">
+          Submit your shop details. Admin approval unlocks listing creation.
+        </p>
+        <input
+          type="text"
+          required
+          value={businessName}
+          onChange={(e) => setBusinessName(e.target.value)}
+          placeholder="Shop / Business Name"
+          className="w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
+        />
+        <textarea
+          rows={2}
+          required
+          value={businessDescription}
+          onChange={(e) => setBusinessDescription(e.target.value)}
+          placeholder="What will you sell?"
+          className="w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
+        />
+        <button
+          type="submit"
+          disabled={submittingSeller}
+          className="rounded-full bg-[#b84a27] px-5 py-2.5 text-xs font-bold text-[#fffdf9] hover:bg-[#9c3c1e] disabled:opacity-60"
+        >
+          {submittingSeller ? "Submitting..." : "Apply for Seller"}
+        </button>
+      </form>
+    </DashShell>
+  );
+}
+
+export default function UserDashboardPage() {
+  return (
+    <AuthGuard allowedRoles={["user", "seller", "admin"]}>
+      <UserDashboardContent />
+    </AuthGuard>
+  );
+}
