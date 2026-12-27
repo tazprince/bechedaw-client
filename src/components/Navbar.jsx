@@ -1,22 +1,66 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sparkles, LogOut, ArrowUpRight, Flame } from "lucide-react";
 import { useSession, signOut } from "@/lib/auth-client";
+import { apiRequest, clearApiTokenCache } from "@/lib/api";
 
-const NAV_ITEMS = [
-  { href: "/listings", label: "Bazaar" },
-  { href: "/categories", label: "Categories" },
-  { href: "/dashboard/user", label: "Desk" },
-];
+function getDashboardRoute(role) {
+  if (role === "admin") return "/dashboard/admin";
+  if (role === "seller") return "/dashboard/seller";
+  return "/dashboard/user";
+}
+
+function getDeskLabel(role) {
+  if (role === "admin") return "Admin";
+  if (role === "seller") return "Studio";
+  return "Desk";
+}
 
 export default function Navbar({ onOpenAssistant }) {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
+  const [role, setRole] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!session?.user) {
+      setRole(null);
+      return;
+    }
+
+    (async () => {
+      try {
+        const res = await apiRequest("/users/me");
+        const doc = res?.user || res || null;
+        if (active && doc?.role) {
+          setRole(doc.role);
+        }
+      } catch {
+        // fallback below
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [session?.user]);
+
+  const effectiveRole = role || session?.user?.role || "buyer";
+  const dashboardHref = getDashboardRoute(effectiveRole);
+  const deskLabel = getDeskLabel(effectiveRole);
+
+  const navItems = [
+    { href: "/listings", label: "Bazaar" },
+    { href: "/categories", label: "Categories" },
+    { href: dashboardHref, label: "Desk" },
+  ];
 
   async function handleLogout() {
+    clearApiTokenCache();
     await signOut();
     router.replace("/login");
   }
@@ -39,7 +83,7 @@ export default function Navbar({ onOpenAssistant }) {
 
         {/* Center Links */}
         <nav className="hidden items-center gap-1 rounded-full bg-[#f6f2ea] p-1 md:flex">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = pathname?.startsWith(item.href);
             return (
               <Link
@@ -73,10 +117,10 @@ export default function Navbar({ onOpenAssistant }) {
           {session?.user ? (
             <>
               <Link
-                href="/dashboard/user"
+                href={dashboardHref}
                 className="hidden items-center gap-1 rounded-full border border-[#13221c]/20 px-3 py-1.5 text-xs font-bold text-[#13221c] hover:bg-[#f6f2ea] sm:inline-flex"
               >
-                Studio <ArrowUpRight className="h-3.5 w-3.5" />
+                {deskLabel} <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
               <button
                 type="button"

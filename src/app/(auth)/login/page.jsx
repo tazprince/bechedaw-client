@@ -4,12 +4,12 @@ import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "@/lib/auth-client";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, clearApiTokenCache, waitForAuthReady } from "@/lib/api";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/";
+  const nextUrl = searchParams.get("next");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,8 +22,10 @@ function LoginForm() {
     setLoading(true);
 
     try {
+      clearApiTokenCache();
+
       const res = await signIn.email({
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         password,
       });
 
@@ -31,22 +33,37 @@ function LoginForm() {
         throw new Error(res.error.message || "Invalid email or password");
       }
 
-      // MongoDB-এর সাথে ইউজার সিঙ্ক ও রোল যাচাই
-      let role = "user";
-      try {
-        const me = await apiRequest("/users/me");
-        role = me?.user?.role || me?.role || "user";
-      } catch {
-        // /users/me না থাকলে sync endpoint ট্রাই করা
+      const fallbackUser = res?.data?.user || res?.user || null;
+      const authUser = await waitForAuthReady(fallbackUser);
+
+      if (authUser?.id || authUser?.email) {
+        await apiRequest("/users/sync", {
+          method: "POST",
+          auth: false,
+          body: {
+            authUserId: authUser.id || "",
+            email: authUser.email || "",
+            name: authUser.name || "",
+            image: authUser.image || "",
+          },
+        }).catch(() => {});
+      }
+
+      let syncedUser = null;
+      for (let i = 0; i < 3; i++) {
         try {
-          const synced = await apiRequest("/users/sync", { method: "POST" });
-          role = synced?.user?.role || synced?.role || "user";
+          const me = await apiRequest("/users/me");
+          syncedUser = me?.user || me || null;
+          if (syncedUser?.role) break;
         } catch {
-          // ignore if handled later
+          await new Promise((r) => setTimeout(r, 200));
         }
       }
 
-      if (nextUrl !== "/") {
+      const role = syncedUser?.role || "buyer";
+      router.refresh();
+
+      if (nextUrl && nextUrl.startsWith("/")) {
         router.replace(nextUrl);
       } else if (role === "admin") {
         router.replace("/dashboard/admin");
@@ -63,22 +80,27 @@ function LoginForm() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md items-center px-4">
-      <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Sign in to Bechedaw</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Use your BetterAuth account to continue.
+    <div className="mx-auto flex min-h-screen max-w-md items-center bg-[#f6f2ea] px-4 text-[#13221c]">
+      <div className="w-full rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-7 shadow-[10px_10px_0px_#13221c]">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-[#b84a27]">
+          Bechedaw Access
+        </p>
+
+        <h1 className="mt-1 text-2xl font-black tracking-tight">Sign in</h1>
+
+        <p className="mt-1 text-xs text-[#13221c]/65">
+          Use your BetterAuth account to enter your desk.
         </p>
 
         {error ? (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
             {error}
           </div>
         ) : null}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#13221c]/70">
               Email
             </label>
             <input
@@ -87,12 +109,12 @@ function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
+              className="mt-1 w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm outline-none focus:border-[#13221c]"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#13221c]/70">
               Password
             </label>
             <input
@@ -101,22 +123,22 @@ function LoginForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
+              className="mt-1 w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm outline-none focus:border-[#13221c]"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
+            className="w-full rounded-2xl bg-[#13221c] px-4 py-3 text-sm font-bold text-[#fffdf9] transition hover:bg-[#b84a27] disabled:opacity-60"
           >
             {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>
 
-        <p className="mt-4 text-center text-sm text-slate-600">
+        <p className="mt-5 text-center text-xs text-[#13221c]/70">
           Don&apos;t have an account?{" "}
-          <Link href="/register" className="font-semibold text-slate-900 underline">
+          <Link href="/register" className="font-bold text-[#b84a27] underline">
             Create account
           </Link>
         </p>

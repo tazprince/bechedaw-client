@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signUp } from "@/lib/auth-client";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, clearApiTokenCache, waitForAuthReady } from "@/lib/api";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -12,7 +12,7 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [accountType, setAccountType] = useState("user"); // "user" | "seller"
+  const [accountType, setAccountType] = useState("buyer");
   const [businessName, setBusinessName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -23,9 +23,14 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
+      clearApiTokenCache();
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedName = name.trim();
+
       const res = await signUp.email({
-        name: name.trim(),
-        email: email.trim(),
+        name: normalizedName,
+        email: normalizedEmail,
         password,
       });
 
@@ -33,19 +38,26 @@ export default function RegisterPage() {
         throw new Error(res.error.message || "Registration failed");
       }
 
-      // MongoDB users কালেকশনে সিঙ্ক (seller হলে pending approval-এ থাকবে)
-      try {
+      const fallbackUser = res?.data?.user || res?.user || null;
+      const authUser = await waitForAuthReady(fallbackUser);
+
+      if (authUser?.id || authUser?.email) {
         await apiRequest("/users/sync", {
           method: "POST",
+          auth: false,
           body: {
-            name: name.trim(),
-            requestedRole: accountType,
+            authUserId: authUser.id || "",
+            email: authUser.email || "",
+            name: authUser.name || normalizedName,
+            image: authUser.image || "",
+            requestedRole: accountType === "seller" ? "seller" : "buyer",
             businessName: accountType === "seller" ? businessName.trim() : "",
           },
-        });
-      } catch {
-        // ব্যাকএন্ডে sync endpoint ভিন্ন নামে থাকলে লগইনের পর /users/me দিয়ে হ্যান্ডেল হবে
+        }).catch(() => {});
       }
+
+      await apiRequest("/users/me").catch(() => {});
+      router.refresh();
 
       if (accountType === "seller") {
         router.replace("/dashboard/seller");
@@ -60,22 +72,29 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md items-center px-4">
-      <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Create your account</h1>
-        <p className="mt-1 text-sm text-slate-500">
+    <div className="mx-auto flex min-h-screen max-w-md items-center bg-[#f6f2ea] px-4 text-[#13221c]">
+      <div className="w-full rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-7 shadow-[10px_10px_0px_#13221c]">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-[#b84a27]">
+          Bechedaw Onboarding
+        </p>
+
+        <h1 className="mt-1 text-2xl font-black tracking-tight">
+          Create your account
+        </h1>
+
+        <p className="mt-1 text-xs text-[#13221c]/65">
           Register as a buyer or apply as a seller (pending admin approval).
         </p>
 
         {error ? (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
             {error}
           </div>
         ) : null}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#13221c]/70">
               Full Name
             </label>
             <input
@@ -84,12 +103,12 @@ export default function RegisterPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Rahim Uddin"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
+              className="mt-1 w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm outline-none focus:border-[#13221c]"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#13221c]/70">
               Email
             </label>
             <input
@@ -98,12 +117,12 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
+              className="mt-1 w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm outline-none focus:border-[#13221c]"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#13221c]/70">
               Password (min 8 chars)
             </label>
             <input
@@ -113,27 +132,27 @@ export default function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
+              className="mt-1 w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm outline-none focus:border-[#13221c]"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#13221c]/70">
               Account Type
             </label>
             <select
               value={accountType}
               onChange={(e) => setAccountType(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
+              className="mt-1 w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm outline-none focus:border-[#13221c]"
             >
-              <option value="user">Buyer (User)</option>
+              <option value="buyer">Buyer (User)</option>
               <option value="seller">Seller (Requires Admin Approval)</option>
             </select>
           </div>
 
           {accountType === "seller" ? (
             <div>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#13221c]/70">
                 Business / Shop Name
               </label>
               <input
@@ -142,7 +161,7 @@ export default function RegisterPage() {
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
                 placeholder="Dhaka Tech Hub"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
+                className="mt-1 w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm outline-none focus:border-[#13221c]"
               />
             </div>
           ) : null}
@@ -150,15 +169,15 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
+            className="w-full rounded-2xl bg-[#13221c] px-4 py-3 text-sm font-bold text-[#fffdf9] transition hover:bg-[#b84a27] disabled:opacity-60"
           >
             {loading ? "Creating account..." : "Register"}
           </button>
         </form>
 
-        <p className="mt-4 text-center text-sm text-slate-600">
+        <p className="mt-5 text-center text-xs text-[#13221c]/70">
           Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-slate-900 underline">
+          <Link href="/login" className="font-bold text-[#b84a27] underline">
             Sign in
           </Link>
         </p>

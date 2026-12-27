@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CheckCircle2, XCircle, Clock } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import DashShell from "@/components/DashShell";
 import { apiRequest } from "@/lib/api";
@@ -10,34 +11,82 @@ const ADMIN_NAV = [
   { href: "/listings", label: "Public Bazaar" },
 ];
 
+function StatusBadge({ status }) {
+  const s = (status || "pending").toLowerCase();
+
+  if (s === "approved" || s === "active") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        Approved
+      </span>
+    );
+  }
+
+  if (s === "rejected" || s === "archived") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700">
+        <XCircle className="h-3.5 w-3.5" />
+        {s === "archived" ? "Archived" : "Rejected"}
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+      <Clock className="h-3.5 w-3.5" />
+      Pending
+    </span>
+  );
+}
+
 function AdminDashboardContent() {
   const [stats, setStats] = useState(null);
   const [listings, setListings] = useState([]);
   const [sellerApps, setSellerApps] = useState([]);
   const [notice, setNotice] = useState("");
+  const [listingsError, setListingsError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState("");
 
   async function loadAdminData() {
-    try {
-      const [statsRes, listingsRes, appsRes] = await Promise.allSettled([
-        apiRequest("/admin/stats"),
-        apiRequest("/admin/listings"),
-        apiRequest("/admin/seller-applications"),
-      ]);
+    setLoading(true);
+    setListingsError("");
 
-      if (statsRes.status === "fulfilled") {
-        setStats(statsRes.value?.stats || statsRes.value);
-      }
-      if (listingsRes.status === "fulfilled") {
-        const v = listingsRes.value;
-        setListings(Array.isArray(v) ? v : v?.listings || v?.data || []);
-      }
-      if (appsRes.status === "fulfilled") {
-        const v = appsRes.value;
-        setSellerApps(Array.isArray(v) ? v : v?.applications || v?.data || []);
-      }
-    } catch {
-      // handled per-settled promise
+    const [statsRes, listingsRes, appsRes] = await Promise.allSettled([
+      apiRequest("/admin/stats"),
+      apiRequest("/admin/listings"),
+      apiRequest("/admin/seller-applications"),
+    ]);
+
+    if (statsRes.status === "fulfilled") {
+      setStats(statsRes.value?.stats || statsRes.value);
     }
+
+    if (listingsRes.status === "fulfilled") {
+      const v = listingsRes.value;
+      const list = Array.isArray(v)
+        ? v
+        : v?.listings || v?.data || v?.items || [];
+      setListings(list);
+    } else {
+      const errMsg =
+        listingsRes.reason?.message || "Failed to load listings queue.";
+      setListingsError(errMsg);
+      setListings([]);
+    }
+
+    if (appsRes.status === "fulfilled") {
+      const v = appsRes.value;
+      const apps = Array.isArray(v)
+        ? v
+        : v?.applications || v?.data || [];
+      setSellerApps(apps);
+    } else {
+      setSellerApps([]);
+    }
+
+    setLoading(false);
   }
 
   useEffect(() => {
@@ -46,29 +95,35 @@ function AdminDashboardContent() {
 
   async function moderateListing(id, status) {
     setNotice("");
+    setBusyId(id);
     try {
-      await apiRequest(`/admin/listings/${id}/status`, {
+      await apiRequest(`/admin/listings/${id}`, {
         method: "PATCH",
         body: { status },
       });
       setNotice(`Listing marked as ${status}.`);
-      loadAdminData();
+      await loadAdminData();
     } catch (err) {
-      setNotice(err.message || "Moderation failed.");
+      setNotice(err.message || "Listing moderation failed.");
+    } finally {
+      setBusyId("");
     }
   }
 
   async function reviewSeller(appId, decision) {
     setNotice("");
+    setBusyId(appId);
     try {
       await apiRequest(`/admin/seller-applications/${appId}`, {
         method: "PATCH",
         body: { status: decision },
       });
       setNotice(`Seller application ${decision}.`);
-      loadAdminData();
+      await loadAdminData();
     } catch (err) {
       setNotice(err.message || "Seller review failed.");
+    } finally {
+      setBusyId("");
     }
   }
 
@@ -76,6 +131,7 @@ function AdminDashboardContent() {
     <DashShell
       title="Admin Control"
       subtitle="Platform aggregation KPIs, seller approvals, and listing moderation."
+      role="admin"
       navItems={ADMIN_NAV}
     >
       {notice ? (
@@ -84,23 +140,31 @@ function AdminDashboardContent() {
         </div>
       ) : null}
 
+      {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
-          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">Revenue</p>
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
+            Revenue
+          </p>
           <p className="mt-2 font-mono text-2xl font-black text-[#b84a27]">
             ৳{Number(stats?.totalRevenue || 0).toLocaleString()}
           </p>
         </div>
         <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
-          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">Listings</p>
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
+            Listings
+          </p>
           <p className="mt-2 font-mono text-2xl font-black">
             {stats?.totalListings ?? listings.length}
           </p>
         </div>
         <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
-          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">Pending Sellers</p>
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
+            Pending Sellers
+          </p>
           <p className="mt-2 font-mono text-2xl font-black">
-            {stats?.pendingSellers ?? sellerApps.filter((a) => a.status === "pending").length}
+            {stats?.pendingSellers ??
+              sellerApps.filter((a) => a.status === "pending").length}
           </p>
         </div>
       </div>
@@ -108,79 +172,183 @@ function AdminDashboardContent() {
       {/* Seller Applications */}
       <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
         <h2 className="text-lg font-black">Seller Applications</h2>
-        <div className="mt-3 space-y-2">
-          {sellerApps.length ? (
-            sellerApps.map((app) => (
-              <div
-                key={app._id || app.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e3dacb] px-4 py-3 text-xs"
-              >
-                <div>
-                  <p className="font-bold">{app.businessName || "Shop"}</p>
-                  <p className="text-[#13221c]/60">Status: {app.status}</p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => reviewSeller(app._id || app.id, "approved")}
-                    className="rounded-full bg-[#13221c] px-3 py-1 font-bold text-[#fffdf9]"
+        {loading ? (
+          <div className="mt-4 h-24 animate-pulse rounded-2xl bg-[#f6f2ea]" />
+        ) : (
+          <div className="mt-3 space-y-2.5">
+            {sellerApps.length ? (
+              sellerApps.map((app) => {
+                const id = app._id || app.id;
+                const isApproved = app.status === "approved";
+                const isRejected = app.status === "rejected";
+                const isBusy = busyId === id;
+
+                return (
+                  <div
+                    key={id}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs transition ${
+                      isApproved
+                        ? "border-emerald-200 bg-emerald-50/40"
+                        : isRejected
+                          ? "border-red-200 bg-red-50/30"
+                          : "border-[#e3dacb] bg-[#fffdf9]"
+                    }`}
                   >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => reviewSeller(app._id || app.id, "rejected")}
-                    className="rounded-full border border-[#e3dacb] px-3 py-1 font-bold"
-                  >
-                    Reject
-                  </button>
-                </div>
-              </div>
-            ))
-          ) : (
-            <p className="text-xs text-[#13221c]/60">No seller applications loaded.</p>
-          )}
-        </div>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-black text-[#13221c]">
+                          {app.shopName || app.businessName || "Shop"}
+                        </p>
+                        <StatusBadge status={app.status} />
+                      </div>
+                      {app.user?.email ? (
+                        <p className="text-[#13221c]/65">{app.user.email}</p>
+                      ) : null}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy || isApproved}
+                        onClick={() => reviewSeller(id, "approved")}
+                        className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 font-bold transition ${
+                          isApproved
+                            ? "cursor-default bg-emerald-600 text-white"
+                            : "bg-[#13221c] text-[#fffdf9] hover:bg-emerald-700 disabled:opacity-50"
+                        }`}
+                      >
+                        {isApproved ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Approved
+                          </>
+                        ) : (
+                          "Approve"
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy || isRejected}
+                        onClick={() => reviewSeller(id, "rejected")}
+                        className={`rounded-full border px-3.5 py-1.5 font-bold transition ${
+                          isRejected
+                            ? "cursor-default border-red-300 bg-red-100 text-red-700"
+                            : "border-[#e3dacb] hover:border-red-300 hover:text-red-700 disabled:opacity-50"
+                        }`}
+                      >
+                        {isRejected ? "Rejected" : "Reject"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <p className="text-xs text-[#13221c]/60">
+                No seller applications loaded.
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Listings Moderation */}
+      {/* Listings Queue */}
       <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
-        <h2 className="text-lg font-black">Listings Queue</h2>
-        <div className="mt-3 space-y-2">
-          {listings.length ? (
-            listings.map((item) => (
-              <div
-                key={item._id || item.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e3dacb] px-4 py-3 text-xs"
-              >
-                <div>
-                  <p className="font-bold">{item.title}</p>
-                  <p className="text-[#13221c]/60">
-                    ৳{Number(item.price || 0).toLocaleString()} · {item.status}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => moderateListing(item._id || item.id, "approved")}
-                    className="rounded-full bg-[#b84a27] px-3 py-1 font-bold text-[#fffdf9]"
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moderateListing(item._id || item.id, "rejected")}
-                    className="rounded-full border border-[#e3dacb] px-3 py-1 font-bold"
-                  >
-                    Reject
-                  </button>
-                </div>
-              </div>
-            ))
-          ) : (
-            <p className="text-xs text-[#13221c]/60">No listings loaded.</p>
-          )}
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-black">Listings Queue</h2>
+          <span className="text-xs font-bold text-[#13221c]/60">
+            {listings.length} items
+          </span>
         </div>
+
+        {listingsError ? (
+          <div className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700">
+            {listingsError}
+          </div>
+        ) : null}
+
+        {loading ? (
+          <div className="mt-4 h-24 animate-pulse rounded-2xl bg-[#f6f2ea]" />
+        ) : (
+          <div className="mt-3 space-y-2.5">
+            {listings.length ? (
+              listings.map((item) => {
+                const id = item._id || item.id;
+                const isApproved =
+                  item.status === "approved" || item.status === "active";
+                const isRejected = item.status === "rejected";
+                const isBusy = busyId === id;
+
+                return (
+                  <div
+                    key={id}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs transition ${
+                      isApproved
+                        ? "border-emerald-200 bg-emerald-50/40"
+                        : isRejected
+                          ? "border-red-200 bg-red-50/30"
+                          : "border-[#e3dacb] bg-[#fffdf9]"
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-black text-[#13221c]">
+                          {item.title}
+                        </p>
+                        <StatusBadge status={item.status} />
+                      </div>
+                      <p className="text-[#13221c]/65">
+                        ৳{Number(item.price || 0).toLocaleString()}
+                        {item.seller?.shopName
+                          ? ` · ${item.seller.shopName}`
+                          : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy || isApproved}
+                        onClick={() => moderateListing(id, "approved")}
+                        className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 font-bold transition ${
+                          isApproved
+                            ? "cursor-default bg-emerald-600 text-white"
+                            : "bg-[#b84a27] text-[#fffdf9] hover:bg-emerald-700 disabled:opacity-50"
+                        }`}
+                      >
+                        {isApproved ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Approved
+                          </>
+                        ) : (
+                          "Approve"
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy || isRejected}
+                        onClick={() => moderateListing(id, "rejected")}
+                        className={`rounded-full border px-3.5 py-1.5 font-bold transition ${
+                          isRejected
+                            ? "cursor-default border-red-300 bg-red-100 text-red-700"
+                            : "border-[#e3dacb] hover:border-red-300 hover:text-red-700 disabled:opacity-50"
+                        }`}
+                      >
+                        {isRejected ? "Rejected" : "Reject"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <p className="text-xs text-[#13221c]/60">
+                No listings found in queue.
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </DashShell>
   );
