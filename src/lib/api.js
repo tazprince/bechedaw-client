@@ -9,6 +9,11 @@ let cachedAt = 0;
 let inflightTokenPromise = null;
 const TOKEN_TTL_MS = 15_000;
 
+let cachedMe = null;
+let cachedMeAt = 0;
+let inflightMePromise = null;
+const ME_TTL_MS = 5_000;
+
 function extractToken(payload) {
   if (!payload || typeof payload !== "object") return null;
   return (
@@ -72,6 +77,9 @@ export function clearApiTokenCache() {
   cachedToken = null;
   cachedAt = 0;
   inflightTokenPromise = null;
+  cachedMe = null;
+  cachedMeAt = 0;
+  inflightMePromise = null;
 }
 
 export async function waitForAuthReady(fallbackUser = null) {
@@ -101,6 +109,18 @@ export async function apiRequest(path, options = {}) {
       ? normalizedPath.slice(4)
       : normalizedPath;
 
+  const isGET = (!rest.method || rest.method.toUpperCase() === "GET") && body === undefined;
+
+  if (auth && finalPath === "/users/me" && isGET && !_retried) {
+    const now = Date.now();
+    if (cachedMe && now - cachedMeAt < ME_TTL_MS) {
+      return cachedMe;
+    }
+    if (inflightMePromise) {
+      return inflightMePromise;
+    }
+  }
+
   const isFormData =
     typeof FormData !== "undefined" && body instanceof FormData;
 
@@ -118,32 +138,48 @@ export async function apiRequest(path, options = {}) {
     }
   }
 
-  const res = await fetch(`${API_BASE}${finalPath}`, {
-    ...rest,
-    headers: finalHeaders,
-    credentials: "include",
-    body:
-      body === undefined
-        ? undefined
-        : isFormData
-          ? body
-          : JSON.stringify(body),
-  });
+  const execFetch = async () => {
+    const res = await fetch(`${API_BASE}${finalPath}`, {
+      ...rest,
+      headers: finalHeaders,
+      credentials: "include",
+      body:
+        body === undefined
+          ? undefined
+          : isFormData
+            ? body
+            : JSON.stringify(body),
+    });
 
-  const data = await res.json().catch(() => ({}));
+    const data = await res.json().catch(() => ({}));
 
-  if (res.status === 401 && auth && !_retried) {
-    clearApiTokenCache();
-    await new Promise((r) => setTimeout(r, 150));
-    return apiRequest(path, { ...options, _retried: true });
+    if (res.status === 401 && auth && !_retried) {
+      clearApiTokenCache();
+      await new Promise((r) => setTimeout(r, 150));
+      return apiRequest(path, { ...options, _retried: true });
+    }
+
+    if (!res.ok) {
+      const error = new Error(data?.message || `Request failed (${res.status})`);
+      error.status = res.status;
+      error.data = data;
+      throw error;
+    }
+
+    if (auth && finalPath === "/users/me" && isGET) {
+      cachedMe = data;
+      cachedMeAt = Date.now();
+    }
+
+    return data;
+  };
+
+  if (auth && finalPath === "/users/me" && isGET && !_retried) {
+    inflightMePromise = execFetch().finally(() => {
+      inflightMePromise = null;
+    });
+    return inflightMePromise;
   }
 
-  if (!res.ok) {
-    const error = new Error(data?.message || `Request failed (${res.status})`);
-    error.status = res.status;
-    error.data = data;
-    throw error;
-  }
-
-  return data;
+  return execFetch();
 }

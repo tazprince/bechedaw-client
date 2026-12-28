@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useSession, authClient } from "@/lib/auth-client";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, clearApiTokenCache } from "@/lib/api";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -16,17 +16,24 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
   const roles = useMemo(() => JSON.parse(rolesKey), [rolesKey]);
 
   const userKey = session?.user?.id || session?.user?.email || "";
-  const hasVerifiedOnce = useRef(false);
+  const verifiedForUserRef = useRef("");
 
   const [roleChecked, setRoleChecked] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    if (isPending && !hasVerifiedOnce.current) return;
+    // Account বদলালে আগের authorization state মুছে দাও
+    if (verifiedForUserRef.current && verifiedForUserRef.current !== userKey) {
+      verifiedForUserRef.current = "";
+      setAuthorized(false);
+      setRoleChecked(false);
+    }
+
+    if (isPending && !verifiedForUserRef.current) return;
 
     let active = true;
-    if (!hasVerifiedOnce.current) {
+    if (!verifiedForUserRef.current) {
       setRoleChecked(false);
     }
     setErrorMsg("");
@@ -51,16 +58,19 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
 
         if (!hasSession) {
           if (!active) return;
-          hasVerifiedOnce.current = false;
+          clearApiTokenCache();
+          verifiedForUserRef.current = "";
           setAuthorized(false);
           setRoleChecked(true);
           router.replace(`/login?next=${encodeURIComponent(pathname)}`);
           return;
         }
 
+        const currentKey = sessionUser?.id || sessionUser?.email || userKey;
+
         if (!roles.length) {
           if (!active) return;
-          hasVerifiedOnce.current = true;
+          verifiedForUserRef.current = currentKey;
           setAuthorized(true);
           setRoleChecked(true);
           return;
@@ -74,6 +84,7 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
             break;
           } catch (err) {
             if (err?.status === 401 && attempt === 0) {
+              clearApiTokenCache();
               const u = sessionUser || session?.user;
               if (u?.id || u?.email) {
                 await apiRequest("/users/sync", {
@@ -104,29 +115,31 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
         if (!active) return;
 
         if (userDoc?.isBanned) {
+          verifiedForUserRef.current = "";
           setAuthorized(false);
-          router.replace("/unauthorized");
+          router.replace("/unauthorized?reason=banned");
           return;
         }
 
         if (role && roles.includes(role)) {
-          hasVerifiedOnce.current = true;
+          verifiedForUserRef.current = currentKey;
           setAuthorized(true);
         } else {
+          verifiedForUserRef.current = "";
           setAuthorized(false);
-          router.replace("/unauthorized");
+          router.replace(`/unauthorized?role=${encodeURIComponent(role || "user")}`);
         }
       } catch (err) {
         if (!active) return;
-        if (!hasVerifiedOnce.current) {
-          setAuthorized(false);
-        }
+        verifiedForUserRef.current = "";
+        setAuthorized(false);
 
         if (err?.status === 403) {
           router.replace("/unauthorized");
         } else if (err?.status === 401) {
+          clearApiTokenCache();
           router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-        } else if (!hasVerifiedOnce.current) {
+        } else {
           setErrorMsg(err?.message || "Could not verify account role.");
         }
       } finally {
@@ -137,9 +150,11 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
     return () => {
       active = false;
     };
-  }, [userKey, isPending, roles, pathname, router]);
+  }, [userKey, isPending, rolesKey, pathname, router, roles, session?.user]);
 
-  if ((isPending && !hasVerifiedOnce.current) || (!roleChecked && !hasVerifiedOnce.current)) {
+  const isVerified = Boolean(verifiedForUserRef.current && verifiedForUserRef.current === userKey);
+
+  if ((isPending && !isVerified) || (!roleChecked && !isVerified)) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-12">
         <div className="h-36 animate-pulse rounded-[28px] border border-[#e3dacb] bg-[#fffdf9]" />
@@ -147,7 +162,7 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
     );
   }
 
-  if (errorMsg && !hasVerifiedOnce.current) {
+  if (errorMsg && !isVerified) {
     return (
       <div className="mx-auto my-12 max-w-md rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6 text-center">
         <p className="text-sm font-bold text-[#b84a27]">{errorMsg}</p>
@@ -162,7 +177,7 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
     );
   }
 
-  if (!authorized && !hasVerifiedOnce.current) return null;
+  if (!authorized && !isVerified) return null;
 
   return children;
 }

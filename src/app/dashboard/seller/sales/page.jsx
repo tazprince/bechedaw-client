@@ -25,7 +25,11 @@ function SellerSalesContent() {
       }
       if (salesRes.status === "fulfilled") {
         const raw = salesRes.value;
-        setOrders(Array.isArray(raw) ? raw : raw?.orders || raw?.data || []);
+        setOrders(
+          Array.isArray(raw)
+            ? raw
+            : raw?.orders || raw?.sales || raw?.data || []
+        );
       }
     } finally {
       setLoading(false);
@@ -42,7 +46,7 @@ function SellerSalesContent() {
     try {
       await apiRequest(`/orders/${orderId}/status`, {
         method: "PATCH",
-        body: { status },
+        body: { status, orderStatus: status },
       });
       setNotice(`Order marked as ${status}.`);
       await loadSales();
@@ -75,6 +79,10 @@ function SellerSalesContent() {
           <div className="mt-4 space-y-2.5">
             {orders.map((order) => {
               const id = order._id || order.id;
+              const currentStatus =
+                order.orderStatus || order.status || "pending";
+              const isBusy = busyId === id;
+
               return (
                 <div
                   key={id}
@@ -82,22 +90,26 @@ function SellerSalesContent() {
                 >
                   <div>
                     <p className="text-sm font-black">
-                      {order.listing?.title || `Order #${String(id).slice(-6)}`}
+                      {order.listing?.title ||
+                        `Order #${String(id).slice(-6)}`}
                     </p>
                     <p className="text-[#13221c]/65">
-                      Buyer: {order.buyer?.name || order.buyer?.email || "Buyer"} ·
-                      ৳{Number(order.totalAmount || order.amount || 0).toLocaleString()}{" "}
+                      Buyer:{" "}
+                      {order.buyer?.name || order.buyer?.email || "Buyer"} · ৳
+                      {Number(
+                        order.totalAmount || order.amount || 0
+                      ).toLocaleString()}{" "}
                       · Payment: {order.paymentStatus || "pending"}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full bg-[#f6f2ea] px-2.5 py-1 font-bold uppercase">
-                      {order.status || "pending"}
+                      {currentStatus}
                     </span>
                     <button
                       type="button"
-                      disabled={busyId === id || order.status === "shipped"}
+                      disabled={isBusy || currentStatus === "shipped"}
                       onClick={() => updateOrderStatus(id, "shipped")}
                       className="rounded-full bg-[#13221c] px-3 py-1.5 font-bold text-[#fffdf9] disabled:opacity-50"
                     >
@@ -105,7 +117,7 @@ function SellerSalesContent() {
                     </button>
                     <button
                       type="button"
-                      disabled={busyId === id || order.status === "delivered"}
+                      disabled={isBusy || currentStatus === "delivered"}
                       onClick={() => updateOrderStatus(id, "delivered")}
                       className="rounded-full border border-[#e3dacb] px-3 py-1.5 font-bold hover:border-[#13221c] disabled:opacity-50"
                     >
@@ -126,7 +138,7 @@ function SellerSalesContent() {
 
 export default function SellerSalesPage() {
   return (
-    <AuthGuard allowedRoles={["seller", "admin"]}>
+    <AuthGuard allowedRoles={["seller"]}>
       <SellerSalesContent />
     </AuthGuard>
   );

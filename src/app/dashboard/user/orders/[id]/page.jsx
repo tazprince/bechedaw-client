@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { Download, CheckCircle2, Star } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import DashShell from "@/components/DashShell";
@@ -10,7 +10,12 @@ import { BUYER_NAV } from "@/lib/dashboardNav";
 
 function OrderDetailsContent() {
   const params = useParams();
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const id = params?.id;
+
+  const paymentFlag = searchParams.get("payment");
+  const sessionId = searchParams.get("session_id");
 
   const [profile, setProfile] = useState(null);
   const [order, setOrder] = useState(null);
@@ -40,8 +45,35 @@ function OrderDetailsContent() {
   }
 
   useEffect(() => {
-    loadOrder();
-  }, [id]);
+    let active = true;
+    (async () => {
+      if (!id) return;
+      if (paymentFlag === "success" && sessionId) {
+        try {
+          const verifyRes = await apiRequest("/orders/verify-payment", {
+            method: "POST",
+            body: { sessionId, orderId: id },
+          });
+          if (active) {
+            setNotice(
+              verifyRes?.alreadyVerified
+                ? "Payment already verified."
+                : "Payment verified and order confirmed."
+            );
+            router.replace(`/dashboard/user/orders/${id}`);
+          }
+        } catch (err) {
+          if (active) {
+            setNotice(err?.message || "Could not verify payment.");
+          }
+        }
+      }
+      if (active) await loadOrder();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [id, paymentFlag, sessionId, router]);
 
   async function handleDeliver() {
     setSubmitting(true);
@@ -59,7 +91,8 @@ function OrderDetailsContent() {
 
   async function handleReview(e) {
     e.preventDefault();
-    if (!order?.listing?._id && !order?.listing) return;
+    const listingId = order?.listing?._id || order?.listing;
+    if (!listingId) return;
     setSubmitting(true);
     setNotice("");
     try {
@@ -67,7 +100,7 @@ function OrderDetailsContent() {
         method: "POST",
         body: {
           orderId: order._id || order.id,
-          listingId: order.listing?._id || order.listing,
+          listingId,
           rating: Number(rating),
           comment: comment.trim(),
         },
@@ -84,13 +117,15 @@ function OrderDetailsContent() {
 
   function handleDownloadReceipt() {
     if (!order) return;
+    const status = order.orderStatus || order.status || "pending";
     const text = [
       "BECHEDAW.COM - RECEIPT",
       `Order ID: ${order._id || order.id}`,
+      `Transaction ID: ${order.transactionId || "N/A"}`,
       `Listing: ${order.listing?.title || "Item"}`,
-      `Amount: BDT ${Number(order.amount || order.totalAmount || 0).toLocaleString()}`,
+      `Amount: BDT ${Number(order.totalAmount ?? order.amount ?? 0).toLocaleString()}`,
       `Payment: ${order.paymentStatus || "pending"}`,
-      `Status: ${order.status || "pending"}`,
+      `Status: ${status}`,
     ].join("\n");
     const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -100,6 +135,9 @@ function OrderDetailsContent() {
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  const currentStatus = order?.orderStatus || order?.status || "pending";
+  const amount = Number(order?.totalAmount ?? order?.amount ?? 0);
 
   return (
     <DashShell
@@ -128,13 +166,14 @@ function OrderDetailsContent() {
               <div>
                 <p className="font-mono text-xs text-[#13221c]/60">
                   Order #{String(order._id || order.id).slice(-8)}
+                  {order.transactionId ? ` · Txn: ${order.transactionId}` : ""}
                 </p>
                 <h2 className="mt-1 text-xl font-black">
                   {order.listing?.title || "Marketplace Item"}
                 </h2>
                 <p className="mt-1 text-xs text-[#13221c]/70">
                   Seller: {order.seller?.shopName || order.seller?.name || "Verified Seller"} ·
-                  Amount: ৳{Number(order.amount || order.totalAmount || 0).toLocaleString()}
+                  Amount: ৳{amount.toLocaleString()}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -142,7 +181,7 @@ function OrderDetailsContent() {
                   Payment: {order.paymentStatus || "pending"}
                 </span>
                 <span className="rounded-full bg-[#13221c] px-3 py-1 text-xs font-bold uppercase text-[#fffdf9]">
-                  {order.status || "pending"}
+                  {currentStatus}
                 </span>
               </div>
             </div>
@@ -159,7 +198,7 @@ function OrderDetailsContent() {
                 </button>
               ) : null}
 
-              {order.status === "shipped" ? (
+              {currentStatus === "shipped" ? (
                 <button
                   type="button"
                   disabled={submitting}
@@ -173,7 +212,7 @@ function OrderDetailsContent() {
             </div>
           </div>
 
-          {order.status === "delivered" && !order.hasReview ? (
+          {currentStatus === "delivered" && !order.hasReview ? (
             <form
               onSubmit={handleReview}
               className="space-y-3 rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6"

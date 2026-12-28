@@ -59,7 +59,7 @@ function UserDashboardContent() {
     try {
       await apiRequest(`/orders/${orderId}/deliver`, { method: "PATCH" });
       setNotice("Order marked as delivered. You can now leave a review.");
-      loadData();
+      await loadData();
     } catch (err) {
       setNotice(err.message || "Could not update order.");
     }
@@ -87,10 +87,12 @@ function UserDashboardContent() {
     }
   }
 
-  const paidCount = orders.filter((o) => o.paymentStatus === "paid").length;
-  const totalSpent = orders
-    .filter((o) => o.paymentStatus === "paid")
-    .reduce((sum, o) => sum + Number(o.amount || 0), 0);
+  const paidOrders = orders.filter((o) => o.paymentStatus === "paid");
+  const paidCount = paidOrders.length;
+  const totalSpent = paidOrders.reduce(
+    (sum, o) => sum + Number(o.totalAmount ?? o.amount ?? 0),
+    0
+  );
 
   return (
     <DashShell
@@ -159,6 +161,9 @@ function UserDashboardContent() {
               <tbody>
                 {orders.map((order) => {
                   const orderId = order._id || order.id || "";
+                  const status = order.orderStatus || order.status || "placed";
+                  const amount = Number(order.totalAmount ?? order.amount ?? 0);
+
                   return (
                     <tr
                       key={orderId}
@@ -173,14 +178,14 @@ function UserDashboardContent() {
                         </Link>
                       </td>
                       <td className="py-3 pr-3 font-mono">
-                        ৳{Number(order.amount || 0).toLocaleString()}
+                        ৳{amount.toLocaleString()}
                       </td>
                       <td className="py-3 pr-3 uppercase">
-                        {order.paymentStatus}
+                        {order.paymentStatus || "pending"}
                       </td>
-                      <td className="py-3 pr-3 uppercase">{order.status}</td>
+                      <td className="py-3 pr-3 uppercase">{status}</td>
                       <td className="py-3 text-right">
-                        {order.status === "shipped" ? (
+                        {status === "shipped" ? (
                           <button
                             type="button"
                             onClick={() => handleMarkDelivered(orderId)}

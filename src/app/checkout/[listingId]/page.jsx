@@ -61,7 +61,7 @@ function CheckoutContent() {
         },
       });
 
-      const checkoutUrl = res?.url || res?.checkoutUrl || res?.sessionUrl;
+      const checkoutUrl = res?.checkoutUrl || res?.url || res?.sessionUrl;
       if (!checkoutUrl) {
         throw new Error("Stripe checkout URL was not returned by server.");
       }
@@ -86,7 +86,6 @@ function CheckoutContent() {
         </Link>
 
         <div className="mt-5 grid gap-6 md:grid-cols-12">
-          {/* Shipping Form */}
           <form
             onSubmit={handleCheckout}
             className="space-y-4 rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6 md:col-span-7"
@@ -171,7 +170,6 @@ function CheckoutContent() {
             </button>
           </form>
 
-          {/* Order Ledger */}
           <aside className="h-fit rounded-[28px] border border-[#13221c] bg-[#13221c] p-6 text-[#fffdf9] shadow-[8px_8px_0px_#d49b27] md:col-span-5">
             <p className="text-[11px] font-bold uppercase tracking-widest text-[#d49b27]">
               Order Summary
@@ -211,7 +209,7 @@ function CheckoutContent() {
 
 export default function CheckoutPage() {
   return (
-    <AuthGuard>
+    <AuthGuard allowedRoles={["buyer", "seller"]}>
       <CheckoutContent />
     </AuthGuard>
   );

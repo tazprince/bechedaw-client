@@ -10,14 +10,16 @@ import { BUYER_NAV } from "@/lib/dashboardNav";
 
 function downloadReceipt(order) {
   const id = order._id || order.id || "order";
+  const status = order.orderStatus || order.status || "pending";
   const content = [
     "BECHEDAW.COM - PAYMENT RECEIPT",
     "--------------------------------",
     `Order ID: ${id}`,
+    `Transaction ID: ${order.transactionId || "N/A"}`,
     `Item: ${order.listing?.title || "Marketplace Item"}`,
-    `Amount: BDT ${Number(order.amount || order.totalAmount || 0).toLocaleString()}`,
+    `Amount: BDT ${Number(order.totalAmount ?? order.amount ?? 0).toLocaleString()}`,
     `Payment Status: ${order.paymentStatus || "pending"}`,
-    `Order Status: ${order.status || "pending"}`,
+    `Order Status: ${status}`,
     `Date: ${order.createdAt ? new Date(order.createdAt).toLocaleString() : new Date().toLocaleString()}`,
   ].join("\n");
 
@@ -96,7 +98,8 @@ function BuyerOrdersContent() {
           <div className="mt-4 space-y-2.5">
             {orders.map((order) => {
               const id = order._id || order.id;
-              const amount = Number(order.amount || order.totalAmount || 0);
+              const status = order.orderStatus || order.status || "pending";
+              const amount = Number(order.totalAmount ?? order.amount ?? 0);
               return (
                 <div
                   key={id}
@@ -110,7 +113,7 @@ function BuyerOrdersContent() {
                       ID: <span className="font-mono">{String(id).slice(-8)}</span> ·
                       ৳{amount.toLocaleString()} · Payment:{" "}
                       <span className="uppercase">{order.paymentStatus || "pending"}</span> ·
-                      Status: <span className="uppercase">{order.status || "pending"}</span>
+                      Status: <span className="uppercase">{status}</span>
                     </p>
                   </div>
 
@@ -134,7 +137,7 @@ function BuyerOrdersContent() {
                       </button>
                     ) : null}
 
-                    {order.status === "shipped" ? (
+                    {status === "shipped" ? (
                       <button
                         type="button"
                         disabled={busyId === id}

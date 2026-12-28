@@ -6,6 +6,31 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "@/lib/auth-client";
 import { apiRequest, clearApiTokenCache, waitForAuthReady } from "@/lib/api";
 
+function getDashboardForRole(role) {
+  if (role === "admin") return "/dashboard/admin";
+  if (role === "seller") return "/dashboard/seller";
+  return "/dashboard/user";
+}
+
+function isNextAllowedForRole(nextUrl, role) {
+  if (!nextUrl || !nextUrl.startsWith("/") || nextUrl.startsWith("//")) {
+    return false;
+  }
+  if (nextUrl.startsWith("/unauthorized") || nextUrl.startsWith("/login")) {
+    return false;
+  }
+  if (nextUrl.startsWith("/dashboard/admin")) {
+    return role === "admin";
+  }
+  if (nextUrl.startsWith("/dashboard/seller")) {
+    return role === "seller" || role === "admin";
+  }
+  if (nextUrl.startsWith("/dashboard/user")) {
+    return role !== "admin";
+  }
+  return true;
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -63,14 +88,10 @@ function LoginForm() {
       const role = syncedUser?.role || "buyer";
       router.refresh();
 
-      if (nextUrl && nextUrl.startsWith("/")) {
+      if (isNextAllowedForRole(nextUrl, role)) {
         router.replace(nextUrl);
-      } else if (role === "admin") {
-        router.replace("/dashboard/admin");
-      } else if (role === "seller") {
-        router.replace("/dashboard/seller");
       } else {
-        router.replace("/dashboard/user");
+        router.replace(getDashboardForRole(role));
       }
     } catch (err) {
       setError(err.message || "Login failed");
