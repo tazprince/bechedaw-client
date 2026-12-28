@@ -149,7 +149,7 @@ export default function Footer() {
 
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-[11px] text-[#f6f2ea]/60">
-          <p>© {new Date().getFullYear()} Bechedaw.com. All rights reserved.</p>
+          <p>© 2027 Bechedaw.com. All rights reserved.</p>
           <p>Community Buy &amp; Sell Marketplace</p>
         </div>
       </div>
