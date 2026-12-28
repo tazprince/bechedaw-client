@@ -39,6 +39,13 @@ function BecomeSellerContent() {
           : null;
       setApplication(appDoc);
 
+      if (appDoc) {
+        setShopName((prev) => prev || appDoc.shopName || "");
+        setPhone((prev) => prev || appDoc.phone || "");
+        setBusinessDescription((prev) => prev || appDoc.reason || "");
+        setDocumentUrl((prev) => prev || appDoc.nidOrLicense || "");
+      }
+
       if (
         userDoc?.role === "seller" &&
         userDoc?.sellerStatus === "approved"
@@ -59,13 +66,18 @@ function BecomeSellerContent() {
     setSubmitting(true);
     setNotice("");
     try {
+      const cleanDesc = businessDescription.trim();
+      const cleanDoc = documentUrl.trim();
+
       await apiRequest("/seller-application", {
         method: "POST",
         body: {
           shopName: shopName.trim(),
           phone: phone.trim(),
-          businessDescription: businessDescription.trim(),
-          documentUrl: documentUrl.trim(),
+          businessDescription: cleanDesc,
+          reason: cleanDesc,
+          documentUrl: cleanDoc,
+          nidOrLicense: cleanDoc,
         },
       });
       setNotice("Seller application submitted for admin review.");
@@ -109,6 +121,11 @@ function BecomeSellerContent() {
               {application?.shopName ? (
                 <p className="mt-1 text-xs text-[#13221c]/70">
                   Shop: {application.shopName}
+                </p>
+              ) : null}
+              {currentStatus === "rejected" && application?.adminNote ? (
+                <p className="mt-2 text-xs font-semibold text-red-700">
+                  Admin Note: {application.adminNote}
                 </p>
               ) : null}
             </div>

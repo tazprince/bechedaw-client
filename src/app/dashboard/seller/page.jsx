@@ -95,7 +95,16 @@ function SellerDashboardContent() {
             Array.isArray(res) ? res : res?.listings || res?.data || []
           );
         } catch {
-          setListings([]);
+          try {
+            const fallbackRes = await apiRequest("/listings/my");
+            setListings(
+              Array.isArray(fallbackRes)
+                ? fallbackRes
+                : fallbackRes?.listings || fallbackRes?.data || []
+            );
+          } catch {
+            setListings([]);
+          }
         }
       } else {
         setListings([]);
@@ -129,7 +138,7 @@ function SellerDashboardContent() {
       }
       setNotice("AI draft applied.");
     } catch (err) {
-      setNotice(err.message || "AI draft unavailable.");
+      setNotice(err?.message || "AI draft unavailable.");
     } finally {
       setDrafting(false);
     }
@@ -407,7 +416,7 @@ function SellerDashboardContent() {
 
 export default function SellerDashboardPage() {
   return (
-    <AuthGuard allowedRoles={["seller", "admin"]}>
+    <AuthGuard allowedRoles={["seller", "admin"]} requireApprovedSeller>
       <SellerDashboardContent />
     </AuthGuard>
   );

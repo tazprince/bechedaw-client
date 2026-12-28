@@ -1,21 +1,46 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Search, X } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import ListingCard from "@/components/ListingCard";
 import BechedawAssistant from "@/components/BechedawAssistant";
 import { apiRequest } from "@/lib/api";
 
-export default function ListingsPage() {
+function ListingsContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const categoryFromUrl = searchParams.get("category") || "";
+  const qFromUrl = searchParams.get("q") || "";
+  const maxPriceFromUrl = searchParams.get("maxPrice") || "";
+
   const [listings, setListings] = useState([]);
+  const [categoryName, setCategoryName] = useState("");
   const [loading, setLoading] = useState(true);
   const [assistantOpen, setAssistantOpen] = useState(false);
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(qFromUrl);
+  const [debouncedSearch, setDebouncedSearch] = useState(qFromUrl);
   const [condition, setCondition] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState(maxPriceFromUrl);
   const [sort, setSort] = useState("newest");
+
+  useEffect(() => {
+    setSearch(qFromUrl);
+    setDebouncedSearch(qFromUrl);
+  }, [qFromUrl]);
+
+  useEffect(() => {
+    setMaxPrice(maxPriceFromUrl);
+  }, [maxPriceFromUrl]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     let active = true;
@@ -23,14 +48,28 @@ export default function ListingsPage() {
       setLoading(true);
       try {
         const params = new URLSearchParams();
-        if (search.trim()) params.set("q", search.trim());
+        if (categoryFromUrl.trim()) params.set("category", categoryFromUrl.trim());
+        if (debouncedSearch) params.set("q", debouncedSearch);
         if (condition) params.set("condition", condition);
         if (maxPrice) params.set("maxPrice", maxPrice);
         if (sort) params.set("sort", sort);
 
-        const res = await apiRequest(`/listings?${params.toString()}`, { auth: false });
-        const items = Array.isArray(res) ? res : res?.listings || res?.data || [];
-        if (active) setListings(items);
+        const res = await apiRequest(`/listings?${params.toString()}`, {
+          auth: false,
+        });
+        const items = Array.isArray(res)
+          ? res
+          : res?.listings || res?.items || res?.data || [];
+
+        if (active) {
+          setListings(items);
+          const firstCat = items[0]?.category;
+          if (categoryFromUrl && firstCat && typeof firstCat === "object") {
+            setCategoryName(firstCat.name || "");
+          } else if (!categoryFromUrl) {
+            setCategoryName("");
+          }
+        }
       } catch {
         if (active) setListings([]);
       } finally {
@@ -41,7 +80,14 @@ export default function ListingsPage() {
     return () => {
       active = false;
     };
-  }, [search, condition, maxPrice, sort]);
+  }, [categoryFromUrl, debouncedSearch, condition, maxPrice, sort]);
+
+  function clearCategory() {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("category");
+    const qs = params.toString();
+    router.push(qs ? `/listings?${qs}` : "/listings");
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -91,10 +137,27 @@ export default function ListingsPage() {
           </select>
         </div>
 
+        {categoryFromUrl ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-bold text-slate-900">
+            <span>Category filter: {categoryName || categoryFromUrl}</span>
+            <button
+              type="button"
+              onClick={clearCategory}
+              className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-slate-800 shadow-sm hover:bg-slate-100"
+            >
+              <X className="h-3.5 w-3.5" />
+              Clear category
+            </button>
+          </div>
+        ) : null}
+
         {loading ? (
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="h-72 animate-pulse rounded-2xl bg-slate-200" />
+              <div
+                key={i}
+                className="h-72 animate-pulse rounded-2xl bg-slate-200"
+              />
             ))}
           </div>
         ) : listings.length ? (
@@ -110,7 +173,24 @@ export default function ListingsPage() {
         )}
       </main>
 
-      <BechedawAssistant open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+      <BechedawAssistant
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+      />
     </div>
+  );
+}
+
+export default function ListingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
+          Loading listings...
+        </div>
+      }
+    >
+      <ListingsContent />
+    </Suspense>
   );
 }

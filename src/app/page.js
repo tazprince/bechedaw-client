@@ -14,6 +14,7 @@ import {
   BookOpen,
   Shirt,
   PlugZap,
+  Layers,
   CheckCircle2,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
@@ -21,7 +22,7 @@ import ListingCard from "@/components/ListingCard";
 import BechedawAssistant from "@/components/BechedawAssistant";
 import { apiRequest } from "@/lib/api";
 
-const CATEGORIES = [
+const FALLBACK_CATEGORIES = [
   { name: "Electronics", icon: Laptop },
   { name: "Furniture", icon: Sofa },
   { name: "Vehicles", icon: Car },
@@ -79,9 +80,21 @@ const TESTIMONIALS = [
   },
 ];
 
+function getCategoryIcon(name = "") {
+  const lower = String(name).toLowerCase();
+  if (lower.includes("electron") || lower.includes("tech")) return Laptop;
+  if (lower.includes("furn") || lower.includes("home & liv")) return Sofa;
+  if (lower.includes("veh") || lower.includes("car") || lower.includes("bike")) return Car;
+  if (lower.includes("book") || lower.includes("course")) return BookOpen;
+  if (lower.includes("fash") || lower.includes("cloth")) return Shirt;
+  if (lower.includes("applian")) return PlugZap;
+  return Layers;
+}
+
 export default function HomePage() {
   const router = useRouter();
   const [listings, setListings] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -91,13 +104,37 @@ export default function HomePage() {
     let active = true;
     (async () => {
       try {
-        const res = await apiRequest("/listings?limit=8", { auth: false });
-        const items = Array.isArray(res)
-          ? res
-          : res?.listings || res?.data || [];
-        if (active) setListings(items);
+        const [listingsRes, categoriesRes] = await Promise.allSettled([
+          apiRequest("/listings?limit=8", { auth: false }),
+          apiRequest("/categories", { auth: false }),
+        ]);
+
+        if (!active) return;
+
+        if (listingsRes.status === "fulfilled") {
+          const raw = listingsRes.value;
+          const items = Array.isArray(raw)
+            ? raw
+            : raw?.listings || raw?.items || raw?.data || [];
+          setListings(items);
+        } else {
+          setListings([]);
+        }
+
+        if (categoriesRes.status === "fulfilled") {
+          const rawCat = categoriesRes.value;
+          const catList = Array.isArray(rawCat)
+            ? rawCat
+            : rawCat?.categories || rawCat?.items || rawCat?.data || [];
+          setCategories(catList);
+        } else {
+          setCategories([]);
+        }
       } catch {
-        if (active) setListings([]);
+        if (active) {
+          setListings([]);
+          setCategories([]);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -111,9 +148,23 @@ export default function HomePage() {
     e.preventDefault();
     const params = new URLSearchParams();
     if (query.trim()) params.set("q", query.trim());
-    if (budget) params.set("maxPrice", budget);
+    if (budget && Number(budget) > 0) params.set("maxPrice", String(budget).trim());
     router.push(`/listings?${params.toString()}`);
   }
+
+  const popularCategories = categories.length
+    ? categories.map((cat) => ({
+        key: cat._id || cat.id || cat.slug || cat.name,
+        name: cat.name || cat.slug,
+        href: `/listings?category=${encodeURIComponent(cat._id || cat.id || cat.slug)}`,
+        Icon: getCategoryIcon(cat.name || cat.slug),
+      }))
+    : FALLBACK_CATEGORIES.map((cat) => ({
+        key: cat.name,
+        name: cat.name,
+        href: `/listings?category=${encodeURIComponent(cat.name)}`,
+        Icon: cat.icon,
+      }));
 
   return (
     <div className="min-h-screen bg-[#f6f2ea] text-[#13221c]">
@@ -171,6 +222,7 @@ export default function HomePage() {
             </div>
             <input
               type="number"
+              min={1}
               value={budget}
               onChange={(e) => setBudget(e.target.value)}
               placeholder="Max ৳"
@@ -223,17 +275,22 @@ export default function HomePage() {
             <p className="text-[11px] font-bold uppercase tracking-widest text-[#b84a27]">
               Departments
             </p>
-            <h2 className="text-xl font-black tracking-tight">Popular Categories</h2>
+            <h2 className="text-xl font-black tracking-tight">
+              Popular Categories
+            </h2>
           </div>
-          <Link href="/categories" className="text-xs font-bold underline underline-offset-4">
+          <Link
+            href="/categories"
+            className="text-xs font-bold underline underline-offset-4"
+          >
             View all
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {CATEGORIES.map(({ name, icon: Icon }) => (
+          {popularCategories.map(({ key, name, href, Icon }) => (
             <Link
-              key={name}
-              href={`/listings?category=${encodeURIComponent(name)}`}
+              key={key}
+              href={href}
               className="flex flex-col items-center justify-center gap-2 rounded-[22px] border border-[#e3dacb] bg-[#fffdf9] px-3 py-5 text-center transition hover:border-[#13221c]"
             >
               <Icon className="h-5 w-5 text-[#b84a27]" />
@@ -250,7 +307,9 @@ export default function HomePage() {
             <p className="text-[11px] font-bold uppercase tracking-widest text-[#b84a27]">
               Freshly Approved
             </p>
-            <h2 className="mt-1 text-2xl font-black tracking-tight">Bazaar Wall</h2>
+            <h2 className="mt-1 text-2xl font-black tracking-tight">
+              Bazaar Wall
+            </h2>
           </div>
           <Link
             href="/listings"

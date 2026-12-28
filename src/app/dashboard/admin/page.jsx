@@ -58,13 +58,15 @@ function AdminDashboardContent() {
   const [sellerApps, setSellerApps] = useState([]);
   const [notice, setNotice] = useState("");
   const [listingsError, setListingsError] = useState("");
+  const [appsError, setAppsError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const didLoadRef = useRef(false);
 
-  async function loadAdminData() {
-    setLoading(true);
+  async function loadAdminData({ initial = false } = {}) {
+    if (initial) setLoading(true);
     setListingsError("");
+    setAppsError("");
 
     const [meRes, statsRes, listingsRes, appsRes] = await Promise.allSettled([
       apiRequest("/users/me"),
@@ -101,16 +103,19 @@ function AdminDashboardContent() {
         : v?.applications || v?.data || [];
       setSellerApps(apps);
     } else {
+      setAppsError(
+        appsRes.reason?.message || "Failed to load seller applications."
+      );
       setSellerApps([]);
     }
 
-    setLoading(false);
+    if (initial) setLoading(false);
   }
 
   useEffect(() => {
     if (didLoadRef.current) return;
     didLoadRef.current = true;
-    loadAdminData();
+    loadAdminData({ initial: true });
   }, []);
 
   async function moderateListing(id, status) {
@@ -124,7 +129,7 @@ function AdminDashboardContent() {
       setNotice(`Listing marked as ${status}.`);
       await loadAdminData();
     } catch (err) {
-      setNotice(err.message || "Listing moderation failed.");
+      setNotice(err?.message || "Listing moderation failed.");
     } finally {
       setBusyId("");
     }
@@ -141,7 +146,7 @@ function AdminDashboardContent() {
       setNotice(`Seller application ${decision}.`);
       await loadAdminData();
     } catch (err) {
-      setNotice(err.message || "Seller review failed.");
+      setNotice(err?.message || "Seller review failed.");
     } finally {
       setBusyId("");
     }
@@ -216,6 +221,11 @@ function AdminDashboardContent() {
       {/* Seller Applications */}
       <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
         <h2 className="text-lg font-black">Seller Applications</h2>
+        {appsError ? (
+          <div className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700">
+            {appsError}
+          </div>
+        ) : null}
         {loading ? (
           <div className="mt-4 h-24 animate-pulse rounded-2xl bg-[#f6f2ea]" />
         ) : (

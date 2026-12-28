@@ -14,6 +14,8 @@ let cachedMeAt = 0;
 let inflightMePromise = null;
 const ME_TTL_MS = 5_000;
 
+const inflightGetRequests = new Map();
+
 function extractToken(payload) {
   if (!payload || typeof payload !== "object") return null;
   return (
@@ -80,6 +82,7 @@ export function clearApiTokenCache() {
   cachedMe = null;
   cachedMeAt = 0;
   inflightMePromise = null;
+  inflightGetRequests.clear();
 }
 
 export async function waitForAuthReady(fallbackUser = null) {
@@ -109,7 +112,8 @@ export async function apiRequest(path, options = {}) {
       ? normalizedPath.slice(4)
       : normalizedPath;
 
-  const isGET = (!rest.method || rest.method.toUpperCase() === "GET") && body === undefined;
+  const method = (rest.method || "GET").toUpperCase();
+  const isGET = method === "GET" && body === undefined;
 
   if (auth && finalPath === "/users/me" && isGET && !_retried) {
     const now = Date.now();
@@ -138,9 +142,12 @@ export async function apiRequest(path, options = {}) {
     }
   }
 
+  const requestUrl = `${API_BASE}${finalPath}`;
+
   const execFetch = async () => {
-    const res = await fetch(`${API_BASE}${finalPath}`, {
+    const res = await fetch(requestUrl, {
       ...rest,
+      method,
       headers: finalHeaders,
       credentials: "include",
       body:
@@ -162,6 +169,7 @@ export async function apiRequest(path, options = {}) {
     if (!res.ok) {
       const error = new Error(data?.message || `Request failed (${res.status})`);
       error.status = res.status;
+      error.url = requestUrl;
       error.data = data;
       throw error;
     }
@@ -179,6 +187,18 @@ export async function apiRequest(path, options = {}) {
       inflightMePromise = null;
     });
     return inflightMePromise;
+  }
+
+  if (isGET && !_retried) {
+    const dedupeKey = `${auth ? "1" : "0"}:${requestUrl}`;
+    if (inflightGetRequests.has(dedupeKey)) {
+      return inflightGetRequests.get(dedupeKey);
+    }
+    const promise = execFetch().finally(() => {
+      inflightGetRequests.delete(dedupeKey);
+    });
+    inflightGetRequests.set(dedupeKey, promise);
+    return promise;
   }
 
   return execFetch();

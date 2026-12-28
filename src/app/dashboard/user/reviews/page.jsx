@@ -7,6 +7,12 @@ import DashShell from "@/components/DashShell";
 import { apiRequest } from "@/lib/api";
 import { BUYER_NAV } from "@/lib/dashboardNav";
 
+function extractId(val) {
+  if (!val) return "";
+  if (typeof val === "string") return val;
+  return String(val._id || val.id || "");
+}
+
 function BuyerReviewsContent() {
   const [profile, setProfile] = useState(null);
   const [reviews, setReviews] = useState([]);
@@ -28,6 +34,8 @@ function BuyerReviewsContent() {
       ]);
 
       let myReviews = [];
+      let orders = [];
+
       if (meRes.status === "fulfilled") {
         setProfile(meRes.value?.user || meRes.value || null);
       }
@@ -36,37 +44,49 @@ function BuyerReviewsContent() {
         const raw = revRes.value;
         myReviews = Array.isArray(raw)
           ? raw
-          : raw?.reviews || raw?.data || [];
+          : raw?.reviews || raw?.items || raw?.data || [];
         setReviews(myReviews);
+      } else {
+        setReviews([]);
+        setNotice(
+          revRes.reason?.message || "Could not load your submitted reviews."
+        );
       }
 
       if (ordRes.status === "fulfilled") {
         const rawOrd = ordRes.value;
-        const orders = Array.isArray(rawOrd)
+        orders = Array.isArray(rawOrd)
           ? rawOrd
-          : rawOrd?.orders || rawOrd?.data || [];
+          : rawOrd?.orders || rawOrd?.items || rawOrd?.data || [];
+      }
 
-        const reviewedOrderIds = new Set(
-          myReviews
-            .map((r) => String(r?.order?._id || r?.order || ""))
-            .filter(Boolean)
+      const reviewedOrderIds = new Set(
+        myReviews.map((r) => extractId(r?.order)).filter(Boolean)
+      );
+      const reviewedListingIds = new Set(
+        myReviews.map((r) => extractId(r?.listing)).filter(Boolean)
+      );
+
+      const eligible = orders.filter((o) => {
+        const id = extractId(o);
+        const listingId = extractId(o.listing);
+        const currentStatus = o.orderStatus || o.status;
+        return (
+          currentStatus === "delivered" &&
+          !o.hasReview &&
+          !reviewedOrderIds.has(id) &&
+          (!listingId || !reviewedListingIds.has(listingId))
         );
+      });
 
-        const eligible = orders.filter((o) => {
-          const id = String(o._id || o.id || "");
-          return (
-            o.status === "delivered" &&
-            !o.hasReview &&
-            !reviewedOrderIds.has(id)
-          );
+      setEligibleOrders(eligible);
+      if (eligible.length) {
+        setSelectedOrderId((prev) => {
+          const exists = eligible.some((o) => extractId(o) === String(prev));
+          return exists ? prev : extractId(eligible[0]);
         });
-
-        setEligibleOrders(eligible);
-        if (eligible.length) {
-          setSelectedOrderId((prev) => prev || String(eligible[0]._id || eligible[0].id));
-        } else {
-          setSelectedOrderId("");
-        }
+      } else {
+        setSelectedOrderId("");
       }
     } finally {
       setLoading(false);
@@ -82,10 +102,12 @@ function BuyerReviewsContent() {
     if (!selectedOrderId) return;
 
     const orderDoc = eligibleOrders.find(
-      (o) => String(o._id || o.id) === String(selectedOrderId)
+      (o) => extractId(o) === String(selectedOrderId)
     );
     if (!orderDoc) {
-      setNotice("Only delivered orders without an existing review can be reviewed.");
+      setNotice(
+        "Only delivered orders without an existing review can be reviewed."
+      );
       return;
     }
 
@@ -95,17 +117,19 @@ function BuyerReviewsContent() {
       await apiRequest("/reviews", {
         method: "POST",
         body: {
-          orderId: orderDoc._id || orderDoc.id,
-          listingId: orderDoc.listing?._id || orderDoc.listing,
+          orderId: extractId(orderDoc),
+          listingId: extractId(orderDoc.listing),
           rating: Number(rating),
           comment: comment.trim(),
         },
       });
       setNotice("Review submitted.");
       setComment("");
+      setRating(5);
       await loadData();
     } catch (err) {
       setNotice(err?.message || "Could not submit review.");
+      await loadData();
     } finally {
       setSubmitting(false);
     }
@@ -136,10 +160,10 @@ function BuyerReviewsContent() {
                 className="rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
               >
                 {eligibleOrders.map((o) => {
-                  const id = o._id || o.id;
+                  const id = extractId(o);
                   return (
                     <option key={id} value={id}>
-                      {o.listing?.title || "Delivered Order"} (#{String(id).slice(-6)})
+                      {o.listing?.title || "Delivered Order"} (#{id.slice(-6)})
                     </option>
                   );
                 })}
@@ -183,14 +207,16 @@ function BuyerReviewsContent() {
       </div>
 
       <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
-        <h2 className="text-lg font-black">Submitted Reviews ({reviews.length})</h2>
+        <h2 className="text-lg font-black">
+          Submitted Reviews ({reviews.length})
+        </h2>
         {loading ? (
           <div className="mt-4 h-28 animate-pulse rounded-2xl bg-[#f6f2ea]" />
         ) : reviews.length ? (
           <div className="mt-4 space-y-2.5">
             {reviews.map((rev) => (
               <div
-                key={rev._id || rev.id}
+                key={extractId(rev)}
                 className="rounded-2xl border border-[#e3dacb] px-4 py-3 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
