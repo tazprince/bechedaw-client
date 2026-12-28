@@ -13,13 +13,16 @@ function EditListingContent() {
   const id = params?.id;
 
   const [profile, setProfile] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [categoryId, setCategoryId] = useState("");
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("1");
   const [condition, setCondition] = useState("used");
   const [location, setLocation] = useState("Dhaka");
-  const [imageUrl, setImageUrl] = useState("");
+  const [imagesText, setImagesText] = useState("");
   const [description, setDescription] = useState("");
+  const [hasConfirmedOrders, setHasConfirmedOrders] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -29,24 +32,39 @@ function EditListingContent() {
     let active = true;
     (async () => {
       try {
-        const [meRes, listingRes] = await Promise.allSettled([
+        const [meRes, catRes, listingRes] = await Promise.allSettled([
           apiRequest("/users/me"),
+          apiRequest("/categories"),
           apiRequest(`/listings/${id}`),
         ]);
         if (!active) return;
         if (meRes.status === "fulfilled") {
           setProfile(meRes.value?.user || meRes.value || null);
         }
+        if (catRes.status === "fulfilled") {
+          const raw = catRes.value;
+          setCategories(
+            Array.isArray(raw) ? raw : raw?.categories || raw?.data || []
+          );
+        }
         if (listingRes.status === "fulfilled") {
           const doc = listingRes.value?.listing || listingRes.value;
           if (doc) {
             setTitle(doc.title || "");
+            setCategoryId(doc.category?._id || doc.category || "");
             setPrice(String(doc.price ?? ""));
             setStock(String(doc.stock ?? 1));
             setCondition(doc.condition || "used");
             setLocation(doc.location || "Dhaka");
-            setImageUrl(Array.isArray(doc.images) ? doc.images[0] || "" : "");
+            setImagesText(
+              Array.isArray(doc.images) ? doc.images.join("\n") : ""
+            );
             setDescription(doc.description || "");
+            setHasConfirmedOrders(
+              Boolean(
+                doc.hasConfirmedOrders || (doc.confirmedOrdersCount ?? 0) > 0
+              )
+            );
           }
         }
       } finally {
@@ -62,17 +80,23 @@ function EditListingContent() {
     e.preventDefault();
     setSaving(true);
     setNotice("");
+    const images = imagesText
+      .split(/[\n,]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     try {
       await apiRequest(`/listings/${id}`, {
         method: "PATCH",
         body: {
           title: title.trim(),
+          category: categoryId || undefined,
           price: Number(price),
           stock: Number(stock) || 1,
           condition,
           location: location.trim(),
           description: description.trim(),
-          images: imageUrl.trim() ? [imageUrl.trim()] : [],
+          images,
         },
       });
       setNotice("Listing updated.");
@@ -92,6 +116,13 @@ function EditListingContent() {
       userProfile={profile}
       navItems={SELLER_NAV}
     >
+      {hasConfirmedOrders ? (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
+          This listing has confirmed orders—existing order history stays
+          intact, so update price/stock carefully.
+        </div>
+      ) : null}
+
       {notice ? (
         <div className="rounded-2xl border border-[#d49b27] bg-[#fffdf9] px-4 py-3 text-xs font-bold">
           {notice}
@@ -114,6 +145,21 @@ function EditListingContent() {
               placeholder="Title"
               className="rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
             />
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
+            >
+              <option value="">Select Category</option>
+              {categories.map((cat) => {
+                const cid = cat._id || cat.id;
+                return (
+                  <option key={cid} value={cid}>
+                    {cat.name}
+                  </option>
+                );
+              })}
+            </select>
             <input
               type="number"
               required
@@ -149,14 +195,15 @@ function EditListingContent() {
               placeholder="Location"
               className="rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
             />
-            <input
-              type="url"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="Image URL"
-              className="rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
-            />
           </div>
+
+          <textarea
+            rows={2}
+            value={imagesText}
+            onChange={(e) => setImagesText(e.target.value)}
+            placeholder="Image URLs (comma or new-line separated)"
+            className="w-full rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
+          />
 
           <textarea
             rows={4}
@@ -182,7 +229,7 @@ function EditListingContent() {
 
 export default function EditListingPage() {
   return (
-    <AuthGuard allowedRoles={["seller", "admin"]}>
+    <AuthGuard allowedRoles={["seller"]}>
       <EditListingContent />
     </AuthGuard>
   );

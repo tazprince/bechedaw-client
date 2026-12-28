@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, XCircle, Clock, ArrowUpRight } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
@@ -48,11 +48,7 @@ function StatusBadge({ status }) {
 }
 
 async function fetchAdminStats() {
-  try {
-    return await apiRequest("/admin/stats");
-  } catch {
-    return await apiRequest("/stats");
-  }
+  return apiRequest("/stats");
 }
 
 function AdminDashboardContent() {
@@ -64,6 +60,7 @@ function AdminDashboardContent() {
   const [listingsError, setListingsError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
+  const didLoadRef = useRef(false);
 
   async function loadAdminData() {
     setLoading(true);
@@ -111,6 +108,8 @@ function AdminDashboardContent() {
   }
 
   useEffect(() => {
+    if (didLoadRef.current) return;
+    didLoadRef.current = true;
     loadAdminData();
   }, []);
 
@@ -148,6 +147,9 @@ function AdminDashboardContent() {
     }
   }
 
+  const revenueValue =
+    stats?.totalRevenue ?? stats?.revenue ?? stats?.totalSales ?? 0;
+
   return (
     <DashShell
       title="Admin Control"
@@ -169,7 +171,7 @@ function AdminDashboardContent() {
             Revenue
           </p>
           <p className="mt-2 font-mono text-2xl font-black text-[#b84a27]">
-            ৳{Number(stats?.totalRevenue || 0).toLocaleString()}
+            ৳{Number(revenueValue).toLocaleString()}
           </p>
         </div>
         <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
