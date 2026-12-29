@@ -13,6 +13,8 @@ function ListingsContent() {
   const searchParams = useSearchParams();
   const categoryFromUrl = searchParams.get("category") || "";
   const qFromUrl = searchParams.get("q") || "";
+  const locationFromUrl = searchParams.get("location") || "";
+  const minPriceFromUrl = searchParams.get("minPrice") || "";
   const maxPriceFromUrl = searchParams.get("maxPrice") || "";
 
   const [listings, setListings] = useState([]);
@@ -22,7 +24,10 @@ function ListingsContent() {
 
   const [search, setSearch] = useState(qFromUrl);
   const [debouncedSearch, setDebouncedSearch] = useState(qFromUrl);
+  const [location, setLocation] = useState(locationFromUrl);
+  const [debouncedLocation, setDebouncedLocation] = useState(locationFromUrl);
   const [condition, setCondition] = useState("");
+  const [minPrice, setMinPrice] = useState(minPriceFromUrl);
   const [maxPrice, setMaxPrice] = useState(maxPriceFromUrl);
   const [sort, setSort] = useState("newest");
 
@@ -30,6 +35,15 @@ function ListingsContent() {
     setSearch(qFromUrl);
     setDebouncedSearch(qFromUrl);
   }, [qFromUrl]);
+
+  useEffect(() => {
+    setLocation(locationFromUrl);
+    setDebouncedLocation(locationFromUrl);
+  }, [locationFromUrl]);
+
+  useEffect(() => {
+    setMinPrice(minPriceFromUrl);
+  }, [minPriceFromUrl]);
 
   useEffect(() => {
     setMaxPrice(maxPriceFromUrl);
@@ -43,6 +57,13 @@ function ListingsContent() {
   }, [search]);
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedLocation(location.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [location]);
+
+  useEffect(() => {
     let active = true;
     (async () => {
       setLoading(true);
@@ -50,8 +71,10 @@ function ListingsContent() {
         const params = new URLSearchParams();
         if (categoryFromUrl.trim()) params.set("category", categoryFromUrl.trim());
         if (debouncedSearch) params.set("q", debouncedSearch);
+        if (debouncedLocation) params.set("location", debouncedLocation);
         if (condition) params.set("condition", condition);
-        if (maxPrice) params.set("maxPrice", maxPrice);
+        if (minPrice !== "") params.set("minPrice", minPrice);
+        if (maxPrice !== "") params.set("maxPrice", maxPrice);
         if (sort) params.set("sort", sort);
 
         const res = await apiRequest(`/listings?${params.toString()}`, {
@@ -80,7 +103,15 @@ function ListingsContent() {
     return () => {
       active = false;
     };
-  }, [categoryFromUrl, debouncedSearch, condition, maxPrice, sort]);
+  }, [
+    categoryFromUrl,
+    debouncedSearch,
+    debouncedLocation,
+    condition,
+    minPrice,
+    maxPrice,
+    sort,
+  ]);
 
   function clearCategory() {
     const params = new URLSearchParams(searchParams.toString());
@@ -94,8 +125,8 @@ function ListingsContent() {
       <Navbar onOpenAssistant={() => setAssistantOpen(true)} />
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:flex-row md:items-center">
-          <div className="relative flex-1">
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:flex-row md:flex-wrap md:items-center">
+          <div className="relative min-w-[220px] flex-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
@@ -105,6 +136,14 @@ function ListingsContent() {
               className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-slate-900"
             />
           </div>
+
+          <input
+            type="text"
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            placeholder="Location..."
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900 md:w-44"
+          />
 
           <select
             value={condition}
@@ -120,10 +159,20 @@ function ListingsContent() {
 
           <input
             type="number"
+            min="0"
+            value={minPrice}
+            onChange={(e) => setMinPrice(e.target.value)}
+            placeholder="Min BDT"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm md:w-32"
+          />
+
+          <input
+            type="number"
+            min="0"
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
             placeholder="Max BDT"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm md:w-36"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm md:w-32"
           />
 
           <select
@@ -134,6 +183,7 @@ function ListingsContent() {
             <option value="newest">Newest</option>
             <option value="price_asc">Price: Low to High</option>
             <option value="price_desc">Price: High to Low</option>
+            <option value="views_desc">Most Viewed</option>
           </select>
         </div>
 
