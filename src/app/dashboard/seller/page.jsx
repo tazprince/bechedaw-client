@@ -28,6 +28,7 @@ function SellerDashboardContent() {
 
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("1");
   const [categoryId, setCategoryId] = useState("");
   const [categoryNameInput, setCategoryNameInput] = useState("Electronics");
   const [condition, setCondition] = useState("used");
@@ -199,6 +200,7 @@ function SellerDashboardContent() {
         body: {
           title: title.trim(),
           price: Number(price),
+          stock: Math.max(1, Number(stock) || 1),
           ...(cleanCategoryId
             ? { category: cleanCategoryId, categoryId: cleanCategoryId }
             : { categoryName }),
@@ -211,6 +213,7 @@ function SellerDashboardContent() {
       setNotice("Listing submitted (pending admin approval).");
       setTitle("");
       setPrice("");
+      setStock("1");
       setImageUrl("");
       setDescription("");
       await loadSellerWorkspace();
@@ -234,15 +237,30 @@ function SellerDashboardContent() {
       )
     : {};
 
-  const activeCount =
-    (distMap.active || 0) + (distMap.approved || 0) ||
-    listings.filter((l) => ["active", "approved"].includes(l.status)).length;
-  const pendingCount =
-    distMap.pending ||
-    listings.filter((l) => (l.status || "pending") === "pending").length;
-  const soldCount =
-    distMap.sold || listings.filter((l) => l.status === "sold").length;
-  const totalListings = listings.length || activeCount + pendingCount + soldCount;
+  const hasSellerListings = listings.length > 0;
+  const activeCount = hasSellerListings
+    ? listings.filter((l) =>
+        ["active", "approved"].includes(String(l.status || "").toLowerCase())
+      ).length
+    : (distMap.active || 0) + (distMap.approved || 0);
+  const pendingCount = hasSellerListings
+    ? listings.filter((l) =>
+        [
+          "pending",
+          "pending_approval",
+          "under_review",
+          "draft",
+        ].includes(String(l.status || "pending").toLowerCase())
+      ).length
+    : (distMap.pending || 0) + (distMap.draft || 0);
+  const soldCount = hasSellerListings
+    ? listings.filter(
+        (l) => String(l.status || "").toLowerCase() === "sold"
+      ).length
+    : distMap.sold || 0;
+  const totalListings = hasSellerListings
+    ? listings.length
+    : activeCount + pendingCount + soldCount;
 
   const totalOrdersReceived =
     stats?.summary?.totalOrdersReceived ?? salesOrders.length;
@@ -436,6 +454,15 @@ function SellerDashboardContent() {
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 placeholder="Price in BDT"
+                className="rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
+              />
+              <input
+                type="number"
+                required
+                min={1}
+                value={stock}
+                onChange={(e) => setStock(e.target.value)}
+                placeholder="Stock (e.g. 1)"
                 className="rounded-2xl border border-[#e3dacb] bg-[#f6f2ea]/60 px-4 py-2.5 text-sm"
               />
 
