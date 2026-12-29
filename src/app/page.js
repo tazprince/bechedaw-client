@@ -346,7 +346,7 @@ export default function HomePage() {
 
       {/* How Bechedaw.com Works */}
       <section className="mx-auto max-w-6xl px-4 pb-16">
-        <div className="rounded-[32px] border border-[#e3dacb] bg-[#fffdf9] p-6 sm:p-8">
+        <div className="rounded-4xl border border-[#e3dacb] bg-[#fffdf9] p-6 sm:p-8">
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#b84a27]">
             Workflow
           </p>

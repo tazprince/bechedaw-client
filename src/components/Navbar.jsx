@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Sparkles,
   LogOut,
   ArrowUpRight,
   Flame,
@@ -135,17 +134,6 @@ export default function Navbar({ onOpenAssistant }) {
 
         {/* Right Actions */}
         <div className="flex items-center gap-2">
-          {onOpenAssistant ? (
-            <button
-              type="button"
-              onClick={onOpenAssistant}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#b84a27] px-3.5 py-1.5 text-xs font-bold text-[#fffdf9] shadow-sm transition hover:bg-[#9c3c1e]"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>AI Desk</span>
-            </button>
-          ) : null}
-
           {session?.user ? (
             <div className="relative hidden sm:block">
               <button

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { X, Send, Sparkles } from "lucide-react";
 import { apiRequest } from "@/lib/api";
@@ -17,6 +17,13 @@ export default function BechedawAssistant({ open, onClose }) {
     },
   ]);
 
+  const bottomRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [open, messages, loading]);
+
   if (!open) return null;
 
   async function handleAsk(e) {
@@ -31,7 +38,6 @@ export default function BechedawAssistant({ open, onClose }) {
     try {
       const res = await apiRequest("/ai/assistant", {
         method: "POST",
-        auth: false,
         body: {
           message: text,
           budgetBDT: budgetBDT ? Number(budgetBDT) : undefined,
@@ -42,17 +48,22 @@ export default function BechedawAssistant({ open, onClose }) {
         ...prev,
         {
           role: "assistant",
-          text: res?.reply || "সুপারিশ তৈরি করা হয়েছে।",
+          text: res?.reply || "সুপারিশ তৈরি করা হয়েছে।",
           recommendations: res?.recommendations || [],
         },
       ]);
     } catch (err) {
+      const isUnauthorized =
+        err?.status === 401 || /unauthorized|login|sign in/i.test(err?.message || "");
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          text: err.message || "AI assistant এখন সাড়া দিচ্ছে না।",
+          text: isUnauthorized
+            ? "AI Desk ব্যবহার করতে আগে সাইন-ইন / লগইন করুন।"
+            : err.message || "AI assistant এখন সাড়া দিচ্ছে না।",
           recommendations: [],
+          requireLogin: isUnauthorized,
         },
       ]);
     } finally {
@@ -87,7 +98,16 @@ export default function BechedawAssistant({ open, onClose }) {
                   : "mr-4 bg-slate-100 text-slate-800"
               }`}
             >
-              <p className="whitespace-pre-line">{m.text}</p>
+              <p className="whitespace-pre-line break-words">{m.text}</p>
+              {m.requireLogin ? (
+                <Link
+                  href="/login"
+                  onClick={onClose}
+                  className="mt-2 inline-block rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  Go to Login
+                </Link>
+              ) : null}
               {m.recommendations?.length ? (
                 <div className="mt-2.5 space-y-1.5">
                   {m.recommendations.map((item) => (
@@ -109,6 +129,7 @@ export default function BechedawAssistant({ open, onClose }) {
               Thinking...
             </div>
           ) : null}
+          <div ref={bottomRef} />
         </div>
 
         <form onSubmit={handleAsk} className="space-y-2 border-t border-slate-200 p-3">
