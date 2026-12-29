@@ -84,7 +84,7 @@ export default function DashShell({
   const avatarUrl = profile?.image || profile?.profileImage || "";
   const profileHref =
     normalizedRole === "admin"
-      ? "/dashboard/admin"
+      ? "/dashboard/admin/profile"
       : normalizedRole === "seller"
         ? "/dashboard/seller/profile"
         : "/dashboard/user/profile";

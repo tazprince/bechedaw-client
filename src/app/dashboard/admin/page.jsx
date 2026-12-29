@@ -153,7 +153,23 @@ function AdminDashboardContent() {
   }
 
   const revenueValue =
-    stats?.totalRevenue ?? stats?.revenue ?? stats?.totalSales ?? 0;
+    stats?.orderSummary?.totalRevenue ??
+    stats?.totalRevenue ??
+    stats?.revenue?.total ??
+    stats?.revenue ??
+    stats?.totalSales ??
+    0;
+
+  const listingsCount =
+    stats?.totalListings ??
+    (Array.isArray(stats?.listingStatusDist)
+      ? stats.listingStatusDist.reduce((sum, item) => sum + (item.count || 0), 0)
+      : listings.length);
+
+  const pendingSellersCount =
+    stats?.pendingSellers ??
+    stats?.pendingSellerApps ??
+    sellerApps.filter((a) => a.status === "pending").length;
 
   return (
     <DashShell
@@ -184,7 +200,7 @@ function AdminDashboardContent() {
             Listings
           </p>
           <p className="mt-2 font-mono text-2xl font-black">
-            {stats?.totalListings ?? listings.length}
+            {listingsCount}
           </p>
         </div>
         <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
@@ -192,8 +208,7 @@ function AdminDashboardContent() {
             Pending Sellers
           </p>
           <p className="mt-2 font-mono text-2xl font-black">
-            {stats?.pendingSellers ??
-              sellerApps.filter((a) => a.status === "pending").length}
+            {pendingSellersCount}
           </p>
         </div>
       </div>
