@@ -17,8 +17,10 @@ function isValidObjectId(value) {
 function SellerDashboardContent() {
   const [profile, setProfile] = useState(null);
   const [application, setApplication] = useState(null);
+  const [stats, setStats] = useState(null);
   const [categories, setCategories] = useState([]);
   const [listings, setListings] = useState([]);
+  const [salesOrders, setSalesOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [drafting, setDrafting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -39,7 +41,11 @@ function SellerDashboardContent() {
       (profile?.isVerifiedSeller || profile?.sellerStatus === "approved"));
 
   async function loadCategories() {
-    const paths = ["/categories", "/listings/categories", "/dashboard/categories"];
+    const paths = [
+      "/categories",
+      "/listings/categories",
+      "/dashboard/categories",
+    ];
 
     for (const path of paths) {
       try {
@@ -68,9 +74,10 @@ function SellerDashboardContent() {
   async function loadSellerWorkspace() {
     setLoading(true);
     try {
-      const [meRes, appRes] = await Promise.allSettled([
+      const [meRes, appRes, statsRes] = await Promise.allSettled([
         apiRequest("/users/me"),
         apiRequest("/seller-application/me"),
+        apiRequest("/stats"),
       ]);
 
       const userDoc =
@@ -83,18 +90,27 @@ function SellerDashboardContent() {
         setApplication(appRes.value?.application || null);
       }
 
+      if (statsRes.status === "fulfilled") {
+        setStats(statsRes.value?.stats || statsRes.value || null);
+      }
+
       const canLoadListings =
         userDoc?.role === "admin" ||
         (userDoc?.role === "seller" &&
           (userDoc?.isVerifiedSeller || userDoc?.sellerStatus === "approved"));
 
       if (canLoadListings) {
-        try {
-          const res = await apiRequest("/listings?mine=true");
+        const [mineRes, salesRes] = await Promise.allSettled([
+          apiRequest("/listings?mine=true"),
+          apiRequest("/orders/sales"),
+        ]);
+
+        if (mineRes.status === "fulfilled") {
+          const raw = mineRes.value;
           setListings(
-            Array.isArray(res) ? res : res?.listings || res?.data || []
+            Array.isArray(raw) ? raw : raw?.listings || raw?.data || []
           );
-        } catch {
+        } else {
           try {
             const fallbackRes = await apiRequest("/listings/my");
             setListings(
@@ -106,8 +122,18 @@ function SellerDashboardContent() {
             setListings([]);
           }
         }
+
+        if (salesRes.status === "fulfilled") {
+          const raw = salesRes.value;
+          setSalesOrders(
+            Array.isArray(raw) ? raw : raw?.orders || raw?.data || []
+          );
+        } else {
+          setSalesOrders([]);
+        }
       } else {
         setListings([]);
+        setSalesOrders([]);
       }
     } finally {
       setLoading(false);
@@ -199,6 +225,44 @@ function SellerDashboardContent() {
     }
   }
 
+  const distMap = Array.isArray(stats?.listingStatusDist)
+    ? Object.fromEntries(
+        stats.listingStatusDist.map((d) => [
+          String(d.status || "").toLowerCase(),
+          Number(d.count || 0),
+        ])
+      )
+    : {};
+
+  const activeCount =
+    (distMap.active || 0) + (distMap.approved || 0) ||
+    listings.filter((l) => ["active", "approved"].includes(l.status)).length;
+  const pendingCount =
+    distMap.pending ||
+    listings.filter((l) => (l.status || "pending") === "pending").length;
+  const soldCount =
+    distMap.sold || listings.filter((l) => l.status === "sold").length;
+  const totalListings = listings.length || activeCount + pendingCount + soldCount;
+
+  const totalOrdersReceived =
+    stats?.summary?.totalOrdersReceived ?? salesOrders.length;
+  const totalSalesRevenue =
+    stats?.summary?.totalRevenue ??
+    salesOrders
+      .filter((o) => (o.paymentStatus || "").toLowerCase() === "paid")
+      .reduce((sum, o) => sum + Number(o.totalAmount ?? o.amount ?? 0), 0);
+  const pendingShipments =
+    stats?.summary?.pendingShipments ??
+    salesOrders.filter(
+      (o) =>
+        (o.paymentStatus || "").toLowerCase() === "paid" &&
+        ["placed", "processing"].includes(
+          String(o.orderStatus || o.status || "").toLowerCase()
+        )
+    ).length;
+
+  const recentOrders = salesOrders.slice(0, 5);
+
   return (
     <DashShell
       title="Seller Studio"
@@ -224,8 +288,9 @@ function SellerDashboardContent() {
           </div>
           <h2 className="mt-3 text-xl font-black">Seller Approval Pending</h2>
           <p className="mt-1 text-xs text-[#13221c]/70">
-            Your shop ({application?.shopName || profile?.shopName || "Application"})
-            is awaiting admin verification. Listing creation unlocks once approved.
+            Your shop (
+            {application?.shopName || profile?.shopName || "Application"}) is
+            awaiting admin verification. Listing creation unlocks once approved.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Link
@@ -244,37 +309,98 @@ function SellerDashboardContent() {
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
               <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
-                My Listings
+                Total Listings
               </p>
               <p className="mt-2 font-mono text-2xl font-black">
-                {listings.length}
+                {totalListings}
+              </p>
+              <p className="mt-1 text-[11px] text-[#13221c]/65">
+                Active: {activeCount} · Pending: {pendingCount} · Sold:{" "}
+                {soldCount}
               </p>
             </div>
             <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
               <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
-                Pending Review
+                Orders Received
+              </p>
+              <p className="mt-2 font-mono text-2xl font-black">
+                {totalOrdersReceived}
+              </p>
+            </div>
+            <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
+              <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
+                Sales Revenue
               </p>
               <p className="mt-2 font-mono text-2xl font-black text-[#b84a27]">
-                {
-                  listings.filter((i) => (i.status || "pending") === "pending")
-                    .length
-                }
+                ৳{Number(totalSalesRevenue).toLocaleString()}
               </p>
             </div>
             <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
               <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
-                Verification
+                Pending Shipments
               </p>
-              <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-black text-[#13221c]">
-                <ShieldCheck className="h-4 w-4 text-[#b84a27]" />
+              <p className="mt-2 font-mono text-2xl font-black">
+                {pendingShipments}
+              </p>
+              <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#13221c]/65">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#b84a27]" />
                 {profile?.role === "admin"
                   ? "Admin Override"
                   : "Approved Seller"}
               </p>
             </div>
+          </div>
+
+          <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-black">Recent Orders</h2>
+              <Link
+                href="/dashboard/seller/sales"
+                className="text-xs font-bold text-[#b84a27] hover:underline"
+              >
+                View All →
+              </Link>
+            </div>
+
+            {recentOrders.length ? (
+              <div className="mt-4 space-y-2">
+                {recentOrders.map((order) => {
+                  const orderId = order._id || order.id;
+                  const amount = Number(order.totalAmount ?? order.amount ?? 0);
+                  return (
+                    <div
+                      key={orderId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e3dacb] px-4 py-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold">
+                          {order.listing?.title ||
+                            `Order #${String(orderId).slice(-6)}`}
+                        </p>
+                        <p className="text-[#13221c]/65">
+                          Buyer: {order.buyer?.name || order.buyer?.email || "Buyer"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono font-bold">
+                          ৳{amount.toLocaleString()}
+                        </span>
+                        <span className="rounded-full bg-[#f6f2ea] px-2.5 py-0.5 font-bold uppercase">
+                          {order.orderStatus || order.status || "placed"}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-4 text-xs text-[#13221c]/60">
+                No recent orders yet.
+              </p>
+            )}
           </div>
 
           <form

@@ -3,15 +3,23 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Star } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import DashShell from "@/components/DashShell";
 import { apiRequest } from "@/lib/api";
 import { BUYER_NAV } from "@/lib/dashboardNav";
 
+function extractReviews(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  return raw?.reviews || raw?.items || raw?.data || [];
+}
+
 function UserDashboardContent() {
   const router = useRouter();
   const [profile, setProfile] = useState(null);
   const [orders, setOrders] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [businessName, setBusinessName] = useState("");
@@ -21,9 +29,10 @@ function UserDashboardContent() {
   async function loadData() {
     setLoading(true);
     try {
-      const [meRes, ordersRes] = await Promise.allSettled([
+      const [meRes, ordersRes, reviewsRes] = await Promise.allSettled([
         apiRequest("/users/me"),
         apiRequest("/orders/my"),
+        apiRequest("/reviews/my"),
       ]);
 
       if (meRes.status === "fulfilled") {
@@ -44,6 +53,19 @@ function UserDashboardContent() {
         setOrders(Array.isArray(raw) ? raw : raw?.orders || raw?.data || []);
       } else {
         setOrders([]);
+      }
+
+      if (reviewsRes.status === "fulfilled") {
+        const list = extractReviews(reviewsRes.value);
+        if (list.length) {
+          setReviews(list);
+        } else {
+          const fallback = await apiRequest("/reviews/mine").catch(() => null);
+          setReviews(extractReviews(fallback));
+        }
+      } else {
+        const fallback = await apiRequest("/reviews/mine").catch(() => null);
+        setReviews(extractReviews(fallback));
       }
     } finally {
       setLoading(false);
@@ -93,6 +115,8 @@ function UserDashboardContent() {
     (sum, o) => sum + Number(o.totalAmount ?? o.amount ?? 0),
     0
   );
+  const recentOrders = orders.slice(0, 5);
+  const recentReviews = reviews.slice(0, 5);
 
   return (
     <DashShell
@@ -135,7 +159,7 @@ function UserDashboardContent() {
 
       <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-black">My Orders</h2>
+          <h2 className="text-lg font-black">Recent Orders</h2>
           <Link
             href="/dashboard/user/orders"
             className="text-xs font-bold text-[#b84a27] hover:underline"
@@ -146,7 +170,7 @@ function UserDashboardContent() {
 
         {loading ? (
           <div className="mt-4 h-32 animate-pulse rounded-2xl bg-[#f6f2ea]" />
-        ) : orders.length ? (
+        ) : recentOrders.length ? (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
@@ -159,7 +183,7 @@ function UserDashboardContent() {
                 </tr>
               </thead>
               <tbody>
-                {orders.map((order) => {
+                {recentOrders.map((order) => {
                   const orderId = order._id || order.id || "";
                   const status = order.orderStatus || order.status || "placed";
                   const amount = Number(order.totalAmount ?? order.amount ?? 0);
@@ -210,6 +234,49 @@ function UserDashboardContent() {
           </div>
         ) : (
           <p className="mt-4 text-xs text-[#13221c]/60">No orders yet.</p>
+        )}
+      </div>
+
+      <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-black">Recent Reviews</h2>
+          <Link
+            href="/dashboard/user/reviews"
+            className="text-xs font-bold text-[#b84a27] hover:underline"
+          >
+            View All →
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="mt-4 h-20 animate-pulse rounded-2xl bg-[#f6f2ea]" />
+        ) : recentReviews.length ? (
+          <div className="mt-4 space-y-2.5">
+            {recentReviews.map((rev) => {
+              const revId = rev._id || rev.id;
+              return (
+                <div
+                  key={revId}
+                  className="rounded-2xl border border-[#e3dacb] px-4 py-3 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-black text-[#13221c]">
+                      {rev.listing?.title || "Reviewed Listing"}
+                    </p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#f6f2ea] px-2.5 py-0.5 font-bold">
+                      <Star className="h-3.5 w-3.5 text-[#d49b27]" />
+                      {rev.rating}/5
+                    </span>
+                  </div>
+                  {rev.comment ? (
+                    <p className="mt-1 text-[#13221c]/70">{rev.comment}</p>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="mt-4 text-xs text-[#13221c]/60">No reviews yet.</p>
         )}
       </div>
 

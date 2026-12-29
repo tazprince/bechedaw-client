@@ -5,10 +5,12 @@ import Link from "next/link";
 import { Pencil, Trash2, Plus, AlertTriangle, X } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import DashShell from "@/components/DashShell";
+import { useToast } from "@/components/ToastProvider";
 import { apiRequest } from "@/lib/api";
 import { SELLER_NAV } from "@/lib/dashboardNav";
 
 function SellerListingsContent() {
+  const { notify } = useToast();
   const [profile, setProfile] = useState(null);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -48,15 +50,17 @@ function SellerListingsContent() {
     setNotice("");
     try {
       const res = await apiRequest(`/listings/${id}`, { method: "DELETE" });
-      setNotice(
-        res?.archived
-          ? "Listing has existing orders, so it was archived to protect order history."
-          : "Listing deleted."
-      );
+      const msg = res?.archived
+        ? "Listing has existing orders, so it was archived to protect order history."
+        : "Listing deleted.";
+      setNotice(msg);
+      notify(msg, "success");
       setTargetListing(null);
       await loadData();
     } catch (err) {
-      setNotice(err?.message || "Could not delete listing.");
+      const msg = err?.message || "Could not delete listing.";
+      setNotice(msg);
+      notify(msg, "error");
     } finally {
       setBusyId("");
     }
@@ -103,7 +107,7 @@ function SellerListingsContent() {
                     <p className="text-sm font-black">{item.title}</p>
                     <p className="text-[#13221c]/65">
                       ৳{Number(item.price || 0).toLocaleString()} · Views:{" "}
-                      {item.views ?? 0} ·{" "}
+                      {item.views ?? item.viewCount ?? 0} ·{" "}
                       {item.createdAt
                         ? new Date(item.createdAt).toLocaleDateString()
                         : ""}

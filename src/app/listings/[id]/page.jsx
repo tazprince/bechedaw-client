@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, MapPin, ShieldCheck, ShoppingBag, Sparkles, Tag } from "lucide-react";
+import AuthGuard from "@/components/AuthGuard";
 import Navbar from "@/components/Navbar";
 import BechedawAssistant from "@/components/BechedawAssistant";
 import { apiRequest } from "@/lib/api";
 
-export default function ListingDetailPage() {
+function ListingDetailContent() {
   const { id } = useParams();
   const router = useRouter();
 
@@ -26,7 +27,7 @@ export default function ListingDetailPage() {
       setLoading(true);
       setError("");
       try {
-        const res = await apiRequest(`/listings/${id}`, { auth: false });
+        const res = await apiRequest(`/listings/${id}`);
         const item = res?.listing || res?.data || res;
         if (active) setListing(item || null);
       } catch (err) {
@@ -170,5 +171,13 @@ export default function ListingDetailPage() {
 
       <BechedawAssistant open={assistantOpen} onClose={() => setAssistantOpen(false)} />
     </div>
+  );
+}
+
+export default function ListingDetailPage() {
+  return (
+    <AuthGuard allowedRoles={["buyer", "user", "seller", "admin"]}>
+      <ListingDetailContent />
+    </AuthGuard>
   );
 }
