@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, Check, X } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import DashShell from "@/components/DashShell";
+import { useToast } from "@/components/ToastProvider";
 import { apiRequest } from "@/lib/api";
 import { ADMIN_NAV } from "@/lib/dashboardNav";
 
 function AdminCategoriesContent() {
+  const { notify } = useToast();
   const [profile, setProfile] = useState(null);
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState("");
@@ -60,9 +62,12 @@ function AdminCategoriesContent() {
       setName("");
       setDescription("");
       setNotice("Category created.");
+      notify("Category created.", "success");
       await loadCategories();
     } catch (err) {
-      setNotice(err?.message || "Could not create category.");
+      const msg = err?.message || "Could not create category.";
+      setNotice(msg);
+      notify(msg, "error");
     } finally {
       setBusyId("");
     }
@@ -88,9 +93,12 @@ function AdminCategoriesContent() {
       });
       setEditingId("");
       setNotice("Category updated.");
+      notify("Category updated.", "success");
       await loadCategories();
     } catch (err) {
-      setNotice(err?.message || "Could not update category.");
+      const msg = err?.message || "Could not update category.";
+      setNotice(msg);
+      notify(msg, "error");
     } finally {
       setBusyId("");
     }
@@ -102,15 +110,15 @@ function AdminCategoriesContent() {
     try {
       await apiRequest(`/admin/categories/${id}`, { method: "DELETE" });
       setNotice("Category deleted.");
+      notify("Category deleted.", "success");
       await loadCategories();
     } catch (err) {
-      if (err?.status === 409) {
-        setNotice(
-          err?.message || "Cannot delete category with existing listings."
-        );
-      } else {
-        setNotice(err?.message || "Could not delete category.");
-      }
+      const msg =
+        err?.status === 409
+          ? err?.message || "Cannot delete category with existing listings."
+          : err?.message || "Could not delete category.";
+      setNotice(msg);
+      notify(msg, "error");
     } finally {
       setBusyId("");
     }

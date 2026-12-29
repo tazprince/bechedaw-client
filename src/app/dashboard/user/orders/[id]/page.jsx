@@ -115,29 +115,66 @@ function OrderDetailsContent() {
     }
   }
 
-  function handleDownloadReceipt() {
+  async function handleDownloadReceipt() {
     if (!order) return;
-    const status = order.orderStatus || order.status || "pending";
-    const text = [
-      "BECHEDAW.COM - RECEIPT",
-      `Order ID: ${order._id || order.id}`,
-      `Transaction ID: ${order.transactionId || "N/A"}`,
-      `Listing: ${order.listing?.title || "Item"}`,
-      `Amount: BDT ${Number(order.totalAmount ?? order.amount ?? 0).toLocaleString()}`,
-      `Payment: ${order.paymentStatus || "pending"}`,
-      `Status: ${status}`,
-    ].join("\n");
-    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `receipt-${String(order._id || order.id).slice(-6)}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const orderId = order._id || order.id;
+
+    const myId = String(profile?._id || profile?.id || "");
+    const buyerId = String(order?.buyer?._id || order?.buyer || "");
+    const sellerId = String(order?.seller?._id || order?.seller || "");
+    const isAdmin = profile?.role === "admin";
+    const isParticipant =
+      (myId && (myId === buyerId || myId === sellerId)) || isAdmin;
+
+    if (!isParticipant) {
+      setNotice("You can only download receipts for your own orders.");
+      return;
+    }
+
+    try {
+      const apiBase = (
+        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
+      ).replace(/\/+$/, "");
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("bechedaw_token") ||
+            localStorage.getItem("token") ||
+            ""
+          : "";
+
+      const res = await fetch(`${apiBase}/orders/${orderId}/receipt`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setNotice(errData?.message || "Could not download receipt.");
+        return;
+      }
+
+      const text = await res.text();
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `receipt-${String(orderId).slice(-6)}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setNotice(err?.message || "Could not download receipt.");
+    }
   }
 
   const currentStatus = order?.orderStatus || order?.status || "pending";
   const amount = Number(order?.totalAmount ?? order?.amount ?? 0);
+
+  const myId = String(profile?._id || profile?.id || "");
+  const buyerId = String(order?.buyer?._id || order?.buyer || "");
+  const sellerId = String(order?.seller?._id || order?.seller || "");
+  const canDownloadReceipt =
+    order?.paymentStatus === "paid" &&
+    ((myId && (myId === buyerId || myId === sellerId)) ||
+      profile?.role === "admin");
 
   return (
     <DashShell
@@ -172,8 +209,11 @@ function OrderDetailsContent() {
                   {order.listing?.title || "Marketplace Item"}
                 </h2>
                 <p className="mt-1 text-xs text-[#13221c]/70">
-                  Seller: {order.seller?.shopName || order.seller?.name || "Verified Seller"} ·
-                  Amount: ৳{amount.toLocaleString()}
+                  Seller:{" "}
+                  {order.seller?.shopName ||
+                    order.seller?.name ||
+                    "Verified Seller"}{" "}
+                  · Amount: ৳{amount.toLocaleString()}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -187,7 +227,7 @@ function OrderDetailsContent() {
             </div>
 
             <div className="flex flex-wrap gap-2 pt-2">
-              {order.paymentStatus === "paid" ? (
+              {canDownloadReceipt ? (
                 <button
                   type="button"
                   onClick={handleDownloadReceipt}
@@ -217,7 +257,7 @@ function OrderDetailsContent() {
               onSubmit={handleReview}
               className="space-y-3 rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6"
             >
-              <h3 className="inline-flex items-center gap-1.5 text-base font-black">
+              <h3 className="inline-center flex items-center gap-1.5 text-base font-black">
                 <Star className="h-4 w-4 text-[#d49b27]" />
                 Leave a Review
               </h3>

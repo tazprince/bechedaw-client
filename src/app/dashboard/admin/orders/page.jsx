@@ -4,10 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import DashShell from "@/components/DashShell";
+import { useToast } from "@/components/ToastProvider";
 import { apiRequest } from "@/lib/api";
 import { ADMIN_NAV } from "@/lib/dashboardNav";
 
 function AdminOrdersContent() {
+  const { notify } = useToast();
   const [profile, setProfile] = useState(null);
   const [orders, setOrders] = useState([]);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -43,7 +45,8 @@ function AdminOrdersContent() {
   const filteredOrders = useMemo(() => {
     if (statusFilter === "all") return orders;
     return orders.filter(
-      (o) => (o.status || "pending").toLowerCase() === statusFilter
+      (o) =>
+        (o.orderStatus || o.status || "pending").toLowerCase() === statusFilter
     );
   }, [orders, statusFilter]);
 
@@ -53,9 +56,12 @@ function AdminOrdersContent() {
     try {
       await apiRequest(`/admin/orders/${orderId}/refund`, { method: "PATCH" });
       setNotice("Order marked as refunded.");
+      notify("Order refunded.", "success");
       await loadOrders();
     } catch (err) {
-      setNotice(err?.message || "Could not process refund status.");
+      const msg = err?.message || "Could not process refund status.";
+      setNotice(msg);
+      notify(msg, "error");
     } finally {
       setBusyId("");
     }
@@ -85,6 +91,7 @@ function AdminOrdersContent() {
           >
             <option value="all">All Status</option>
             <option value="pending">Pending</option>
+            <option value="placed">Placed</option>
             <option value="processing">Processing</option>
             <option value="shipped">Shipped</option>
             <option value="delivered">Delivered</option>
@@ -100,6 +107,7 @@ function AdminOrdersContent() {
             {filteredOrders.map((order) => {
               const id = order._id || order.id;
               const amount = Number(order.amount || order.totalAmount || 0);
+              const orderState = order.orderStatus || order.status || "pending";
               return (
                 <div
                   key={id}
@@ -113,7 +121,7 @@ function AdminOrdersContent() {
                       ID: <span className="font-mono">{String(id).slice(-8)}</span> ·
                       ৳{amount.toLocaleString()} · Payment:{" "}
                       <span className="uppercase">{order.paymentStatus || "pending"}</span> ·
-                      Status: <span className="uppercase">{order.status || "pending"}</span>
+                      Status: <span className="uppercase">{orderState}</span>
                     </p>
                   </div>
 
@@ -125,7 +133,7 @@ function AdminOrdersContent() {
                     >
                       Inspect
                     </button>
-                    {order.paymentStatus === "paid" && order.status !== "refunded" ? (
+                    {order.paymentStatus === "paid" && orderState !== "refunded" ? (
                       <button
                         type="button"
                         disabled={busyId === id}
