@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import BechedawAssistant from "@/components/BechedawAssistant";
 import { useSession } from "@/lib/auth-client";
@@ -10,14 +10,19 @@ export default function GlobalAssistantLauncher() {
   const [open, setOpen] = useState(false);
   const { data: session, isPending } = useSession();
   const router = useRouter();
-  const pathname = usePathname();
 
   const isAuthenticated = Boolean(session?.user);
 
   function handleOpen() {
     if (isPending) return;
     if (!isAuthenticated) {
-      const nextParam = pathname ? `?next=${encodeURIComponent(pathname)}` : "";
+      const currentPath =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "";
+      const nextParam = currentPath
+        ? `?next=${encodeURIComponent(currentPath)}`
+        : "";
       router.push(`/login${nextParam}`);
       return;
     }

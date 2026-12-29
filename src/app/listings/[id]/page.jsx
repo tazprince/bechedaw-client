@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, MapPin, ShieldCheck, ShoppingBag, Sparkles, Tag } from "lucide-react";
@@ -176,8 +176,16 @@ function ListingDetailContent() {
 
 export default function ListingDetailPage() {
   return (
-    <AuthGuard allowedRoles={["buyer", "user", "seller", "admin"]}>
-      <ListingDetailContent />
-    </AuthGuard>
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-4xl px-4 py-12">
+          <div className="h-36 animate-pulse rounded-[28px] border border-[#e3dacb] bg-[#fffdf9]" />
+        </div>
+      }
+    >
+      <AuthGuard allowedRoles={["buyer", "user", "seller", "admin"]}>
+        <ListingDetailContent />
+      </AuthGuard>
+    </Suspense>
   );
 }

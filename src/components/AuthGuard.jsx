@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useSession, authClient } from "@/lib/auth-client";
 import { apiRequest, clearApiTokenCache } from "@/lib/api";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export default function AuthGuard({ children, allowedRoles = [] }) {
+function AuthGuardFallback() {
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-12">
+      <div className="h-36 animate-pulse rounded-[28px] border border-[#e3dacb] bg-[#fffdf9]" />
+    </div>
+  );
+}
+
+function AuthGuardInner({ children, allowedRoles = [] }) {
   const router = useRouter();
   const pathname = usePathname();
   const { data: session, isPending } = useSession();
@@ -155,11 +163,7 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
   const isVerified = Boolean(verifiedForUserRef.current && verifiedForUserRef.current === userKey);
 
   if ((isPending && !isVerified) || (!roleChecked && !isVerified)) {
-    return (
-      <div className="mx-auto max-w-4xl px-4 py-12">
-        <div className="h-36 animate-pulse rounded-[28px] border border-[#e3dacb] bg-[#fffdf9]" />
-      </div>
-    );
+    return <AuthGuardFallback />;
   }
 
   if (errorMsg && !isVerified) {
@@ -180,4 +184,12 @@ export default function AuthGuard({ children, allowedRoles = [] }) {
   if (!authorized && !isVerified) return null;
 
   return children;
+}
+
+export default function AuthGuard({ children, allowedRoles = [] }) {
+  return (
+    <Suspense fallback={<AuthGuardFallback />}>
+      <AuthGuardInner allowedRoles={allowedRoles}>{children}</AuthGuardInner>
+    </Suspense>
+  );
 }
