@@ -5,6 +5,12 @@ import Link from "next/link";
 import { X, Send, Sparkles } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
+const QUICK_PROMPTS = [
+  "Under 30,000 BDT in Dhaka",
+  "How do payments & refunds work?",
+  "Explain listing conditions",
+];
+
 export default function BechedawAssistant({ open, onClose }) {
   const [message, setMessage] = useState("");
   const [budgetBDT, setBudgetBDT] = useState("");
@@ -12,7 +18,7 @@ export default function BechedawAssistant({ open, onClose }) {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      text: "হ্যালো! কী খুঁজছেন বা আপনার বাজেট কত? আমি Bechedaw থেকে সেরা লিস্টিং খুঁজে দেবো।",
+      text: "হ্যালো! কী খুঁজছেন, বাজেট কত, বা পেমেন্ট/কন্ডিশন নিয়ে কোনো প্রশ্ন আছে? আমি Bechedaw থেকে আসল লিস্টিং ও তথ্য খুঁজে দেবো।",
       recommendations: [],
     },
   ]);
@@ -26,10 +32,14 @@ export default function BechedawAssistant({ open, onClose }) {
 
   if (!open) return null;
 
-  async function handleAsk(e) {
-    e.preventDefault();
-    const text = message.trim();
-    if (!text) return;
+  async function sendQuery(rawText) {
+    const text = String(rawText || "").trim();
+    if (!text || loading) return;
+
+    const historyPayload = messages
+      .slice(-6)
+      .filter((m) => !m.requireLogin && m.text)
+      .map((m) => ({ role: m.role, text: m.text }));
 
     setMessages((prev) => [...prev, { role: "user", text }]);
     setMessage("");
@@ -41,6 +51,7 @@ export default function BechedawAssistant({ open, onClose }) {
         body: {
           message: text,
           budgetBDT: budgetBDT ? Number(budgetBDT) : undefined,
+          history: historyPayload,
         },
       });
 
@@ -49,19 +60,22 @@ export default function BechedawAssistant({ open, onClose }) {
         {
           role: "assistant",
           text: res?.reply || "সুপারিশ তৈরি করা হয়েছে।",
-          recommendations: res?.recommendations || [],
+          recommendations: Array.isArray(res?.recommendations)
+            ? res.recommendations
+            : [],
         },
       ]);
     } catch (err) {
       const isUnauthorized =
-        err?.status === 401 || /unauthorized|login|sign in/i.test(err?.message || "");
+        err?.status === 401 ||
+        /unauthorized|login|sign in/i.test(err?.message || "");
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
           text: isUnauthorized
             ? "AI Desk ব্যবহার করতে আগে সাইন-ইন / লগইন করুন।"
-            : err.message || "AI assistant এখন সাড়া দিচ্ছে না।",
+            : err?.message || "AI assistant এখন সাড়া দিচ্ছে না। একটু পর চেষ্টা করুন।",
           recommendations: [],
           requireLogin: isUnauthorized,
         },
@@ -71,13 +85,20 @@ export default function BechedawAssistant({ open, onClose }) {
     }
   }
 
+  async function handleAsk(e) {
+    e.preventDefault();
+    await sendQuery(message);
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]">
       <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-emerald-600" />
-            <h2 className="text-sm font-bold text-slate-900">Bechedaw AI Assistant</h2>
+            <h2 className="text-sm font-bold text-slate-900">
+              Bechedaw AI Assistant
+            </h2>
           </div>
           <button
             type="button"
@@ -110,16 +131,30 @@ export default function BechedawAssistant({ open, onClose }) {
               ) : null}
               {m.recommendations?.length ? (
                 <div className="mt-2.5 space-y-1.5">
-                  {m.recommendations.map((item) => (
-                    <Link
-                      key={item._id || item.id}
-                      href={`/listings/${item._id || item.id}`}
-                      onClick={onClose}
-                      className="block rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 hover:border-emerald-500"
-                    >
-                      {item.title} — ৳{Number(item.price || 0).toLocaleString()}
-                    </Link>
-                  ))}
+                  {m.recommendations.map((item) => {
+                    const hrefId = item._id || item.id || item.slug;
+                    return (
+                      <Link
+                        key={hrefId}
+                        href={`/listings/${hrefId}`}
+                        onClick={onClose}
+                        className="block rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 hover:border-emerald-500"
+                      >
+                        <div className="font-semibold">
+                          {item.title} — ৳{Number(item.price || 0).toLocaleString()}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {[
+                            item.condition,
+                            item.location,
+                            item.category?.name,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                      </Link>
+                    );
+                  })}
                 </div>
               ) : null}
             </div>
@@ -132,7 +167,24 @@ export default function BechedawAssistant({ open, onClose }) {
           <div ref={bottomRef} />
         </div>
 
-        <form onSubmit={handleAsk} className="space-y-2 border-t border-slate-200 p-3">
+        <form
+          onSubmit={handleAsk}
+          className="space-y-2 border-t border-slate-200 p-3"
+        >
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_PROMPTS.map((qp) => (
+              <button
+                key={qp}
+                type="button"
+                disabled={loading}
+                onClick={() => sendQuery(qp)}
+                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-emerald-500 hover:text-emerald-700 disabled:opacity-50"
+              >
+                {qp}
+              </button>
+            ))}
+          </div>
+
           <input
             type="number"
             value={budgetBDT}

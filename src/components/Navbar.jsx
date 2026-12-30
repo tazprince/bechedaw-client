@@ -30,6 +30,12 @@ function getDeskLabel(role) {
   return "Desk";
 }
 
+function getOrdersRoute(role) {
+  if (role === "admin") return "/dashboard/admin/orders";
+  if (role === "seller") return "/dashboard/seller/purchases";
+  return "/dashboard/user/orders";
+}
+
 export default function Navbar({ onOpenAssistant }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -63,6 +69,7 @@ export default function Navbar({ onOpenAssistant }) {
 
   const effectiveRole = profile?.role || session?.user?.role || "buyer";
   const dashboardHref = getDashboardRoute(effectiveRole);
+  const ordersHref = getOrdersRoute(effectiveRole);
   const deskLabel = getDeskLabel(effectiveRole);
 
   const navItems = [
@@ -191,16 +198,12 @@ export default function Navbar({ onOpenAssistant }) {
                   ) : null}
 
                   <Link
-                    href={
-                      effectiveRole === "seller"
-                        ? "/dashboard/seller/purchases"
-                        : "/dashboard/user/orders"
-                    }
+                    href={ordersHref}
                     onClick={() => setDropdownOpen(false)}
                     className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-[#13221c] hover:bg-[#f6f2ea]"
                   >
                     <ShoppingBag className="h-3.5 w-3.5" />
-                    My Orders
+                    {effectiveRole === "admin" ? "Manage Orders" : "My Orders"}
                   </Link>
 
                   <Link
@@ -282,6 +285,13 @@ export default function Navbar({ onOpenAssistant }) {
                   className="rounded-full bg-[#13221c] px-3.5 py-1.5 text-xs font-bold text-[#fffdf9]"
                 >
                   {deskLabel}
+                </Link>
+                <Link
+                  href={ordersHref}
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-full border border-[#e3dacb] bg-[#f6f2ea] px-3.5 py-1.5 text-xs font-bold text-[#13221c]"
+                >
+                  {effectiveRole === "admin" ? "Manage Orders" : "My Orders"}
                 </Link>
                 <button
                   type="button"

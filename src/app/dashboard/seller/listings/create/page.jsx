@@ -7,7 +7,12 @@ import DashShell from "@/components/DashShell";
 import { apiRequest } from "@/lib/api";
 import { SELLER_NAV } from "@/lib/dashboardNav";
 
-const CONDITIONS = ["new", "like-new", "good", "fair"];
+const CONDITION_OPTIONS = [
+  { value: "new", label: "New" },
+  { value: "like-new", label: "Like New" },
+  { value: "used", label: "Used" },
+  { value: "refurbished", label: "Refurbished" },
+];
 
 function CreateListingContent() {
   const router = useRouter();
@@ -17,7 +22,7 @@ function CreateListingContent() {
     title: "",
     description: "",
     category: "",
-    condition: "good",
+    condition: "new",
     price: "",
     stock: "1",
     location: "",
@@ -217,9 +222,9 @@ function CreateListingContent() {
               onChange={(e) => setForm({ ...form, condition: e.target.value })}
               className="mt-1.5 w-full rounded-2xl border border-[#e3dacb] bg-white px-4 py-2.5 text-sm"
             >
-              {CONDITIONS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {CONDITION_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
                 </option>
               ))}
             </select>

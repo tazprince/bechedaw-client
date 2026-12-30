@@ -1,11 +1,63 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, Sparkles, CheckCircle2, XCircle, Trash2 } from "lucide-react";
+import {
+  Search,
+  Sparkles,
+  CheckCircle2,
+  XCircle,
+  Trash2,
+  ImageOff,
+} from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import DashShell from "@/components/DashShell";
 import { apiRequest } from "@/lib/api";
 import { ADMIN_NAV } from "@/lib/dashboardNav";
+
+function getListingThumbnail(item) {
+  if (Array.isArray(item?.images)) {
+    const firstValid = item.images.find(
+      (src) => typeof src === "string" && src.trim().length > 0
+    );
+    if (firstValid) return firstValid.trim();
+  }
+  if (typeof item?.image === "string" && item.image.trim()) {
+    return item.image.trim();
+  }
+  if (typeof item?.thumbnail === "string" && item.thumbnail.trim()) {
+    return item.thumbnail.trim();
+  }
+  return "";
+}
+
+function ListingThumb({ src, alt }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <div
+        aria-label="No image available"
+        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#e3dacb] bg-[#f6f2ea] text-[#13221c]/45"
+      >
+        <ImageOff className="h-4 w-4" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt || "Listing thumbnail"}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="h-14 w-14 shrink-0 rounded-xl border border-[#e3dacb] bg-[#f6f2ea] object-cover"
+    />
+  );
+}
 
 function AdminListingsContent() {
   const [profile, setProfile] = useState(null);
@@ -152,27 +204,33 @@ function AdminListingsContent() {
           <div className="mt-4 space-y-2.5">
             {visibleListings.map((item) => {
               const id = item._id || item.id;
+              const thumb = getListingThumbnail(item);
               return (
                 <div
                   key={id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e3dacb] px-4 py-3.5 text-xs"
                 >
-                  <div>
-                    <p className="text-sm font-black">
-                      {item.title}{" "}
-                      <span className="ml-2 rounded-full bg-[#f6f2ea] px-2.5 py-0.5 text-[11px] uppercase">
-                        {item.status || "pending"}
-                      </span>
-                      {item.isFeatured ? (
-                        <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                          FEATURED
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <ListingThumb src={thumb} alt={item.title} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-black">
+                        {item.title}{" "}
+                        <span className="ml-2 rounded-full bg-[#f6f2ea] px-2.5 py-0.5 text-[11px] uppercase">
+                          {item.status || "pending"}
                         </span>
-                      ) : null}
-                    </p>
-                    <p className="text-[#13221c]/65">
-                      ৳{Number(item.price || 0).toLocaleString()} · Seller:{" "}
-                      {item.seller?.shopName || item.seller?.name || "N/A"}
-                    </p>
+                        {item.isFeatured ? (
+                          <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            FEATURED
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="text-[#13221c]/65">
+                        ৳{Number(item.price || 0).toLocaleString()} · Seller:{" "}
+                        {item.seller?.shopName || item.seller?.name || "N/A"}
+                        {item.condition ? ` · ${item.condition}` : ""}
+                        {typeof item.stock === "number" ? ` · Stock: ${item.stock}` : ""}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">

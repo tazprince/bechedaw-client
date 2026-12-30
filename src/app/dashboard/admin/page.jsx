@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, XCircle, Clock, ArrowUpRight } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
@@ -45,6 +45,13 @@ function StatusBadge({ status }) {
       Pending
     </span>
   );
+}
+
+function formatMonthLabel(year, month) {
+  if (!year || !month) return "N/A";
+  const d = new Date(Number(year), Number(month) - 1, 1);
+  if (Number.isNaN(d.getTime())) return `${month}/${year}`;
+  return d.toLocaleString("en-US", { month: "short", year: "numeric" });
 }
 
 async function fetchAdminStats() {
@@ -160,16 +167,96 @@ function AdminDashboardContent() {
     stats?.totalSales ??
     0;
 
+  const totalOrdersCount =
+    stats?.orderSummary?.totalOrders ?? stats?.totalOrders ?? 0;
+
+  const totalUsersCount =
+    stats?.totalUsers ??
+    (Array.isArray(stats?.userCounts)
+      ? stats.userCounts.reduce((sum, item) => sum + (item.count || 0), 0)
+      : 0);
+
+  const pendingSellersCount =
+    stats?.sellerSummary?.pending ??
+    stats?.pendingSellers ??
+    stats?.pendingSellerApps ??
+    sellerApps.filter((a) => a.status === "pending").length;
+
+  const approvedSellersCount =
+    stats?.sellerSummary?.approved ??
+    sellerApps.filter((a) => a.status === "approved").length;
+
+  const totalSellersCount =
+    stats?.sellerSummary?.total ?? pendingSellersCount + approvedSellersCount;
+
+  const listingStatusMap = useMemo(() => {
+    if (stats?.listingSummary) {
+      return {
+        active: stats.listingSummary.active ?? 0,
+        pending: stats.listingSummary.pending ?? 0,
+        sold: stats.listingSummary.sold ?? 0,
+      };
+    }
+    const dist = Array.isArray(stats?.listingStatusDist)
+      ? stats.listingStatusDist
+      : [];
+    const map = Object.fromEntries(
+      dist.map((item) => [String(item.status || "").toLowerCase(), item.count || 0])
+    );
+    return {
+      active: (map.active || 0) + (map.approved || 0),
+      pending: map.pending || 0,
+      sold: map.sold || 0,
+    };
+  }, [stats]);
+
   const listingsCount =
+    stats?.listingSummary?.total ??
     stats?.totalListings ??
     (Array.isArray(stats?.listingStatusDist)
       ? stats.listingStatusDist.reduce((sum, item) => sum + (item.count || 0), 0)
       : listings.length);
 
-  const pendingSellersCount =
-    stats?.pendingSellers ??
-    stats?.pendingSellerApps ??
-    sellerApps.filter((a) => a.status === "pending").length;
+  const combinedMonthlyTrends = useMemo(() => {
+    const orderTrends = Array.isArray(stats?.monthlyTrends)
+      ? stats.monthlyTrends
+      : [];
+    const listingTrends = Array.isArray(stats?.monthlyListingTrends)
+      ? stats.monthlyListingTrends
+      : [];
+
+    const bucket = new Map();
+
+    for (const row of orderTrends) {
+      const key = `${row.year}-${row.month}`;
+      bucket.set(key, {
+        key,
+        year: row.year,
+        month: row.month,
+        orders: Number(row.orders || 0),
+        revenue: Number(row.revenue || 0),
+        listings: 0,
+      });
+    }
+
+    for (const row of listingTrends) {
+      const key = `${row.year}-${row.month}`;
+      const existing = bucket.get(key) || {
+        key,
+        year: row.year,
+        month: row.month,
+        orders: 0,
+        revenue: 0,
+        listings: 0,
+      };
+      existing.listings = Number(row.listings || 0);
+      bucket.set(key, existing);
+    }
+
+    return Array.from(bucket.values()).sort((a, b) =>
+      a.year !== b.year ? a.year - b.year : a.month - b.month
+    );
+  }, [stats]);
 
   return (
     <DashShell
@@ -186,31 +273,105 @@ function AdminDashboardContent() {
       ) : null}
 
       {/* KPI Strip */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
           <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
-            Revenue
+            Total Users
+          </p>
+          <p className="mt-2 font-mono text-2xl font-black text-[#13221c]">
+            {Number(totalUsersCount).toLocaleString()}
+          </p>
+        </div>
+
+        <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
+            Total Sellers
+          </p>
+          <p className="mt-2 font-mono text-2xl font-black text-[#13221c]">
+            {Number(totalSellersCount).toLocaleString()}
+          </p>
+          <p className="mt-1 text-[11px] text-[#13221c]/65">
+            Pending: {pendingSellersCount} · Approved: {approvedSellersCount}
+          </p>
+        </div>
+
+        <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
+            Total Listings
+          </p>
+          <p className="mt-2 font-mono text-2xl font-black text-[#13221c]">
+            {Number(listingsCount).toLocaleString()}
+          </p>
+          <p className="mt-1 text-[11px] text-[#13221c]/65">
+            Active: {listingStatusMap.active} · Pending: {listingStatusMap.pending} · Sold:{" "}
+            {listingStatusMap.sold}
+          </p>
+        </div>
+
+        <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
+            Total Orders
+          </p>
+          <p className="mt-2 font-mono text-2xl font-black text-[#13221c]">
+            {Number(totalOrdersCount).toLocaleString()}
+          </p>
+        </div>
+
+        <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
+          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
+            Total Revenue
           </p>
           <p className="mt-2 font-mono text-2xl font-black text-[#b84a27]">
             ৳{Number(revenueValue).toLocaleString()}
           </p>
         </div>
-        <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
-          <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
-            Listings
-          </p>
-          <p className="mt-2 font-mono text-2xl font-black">
-            {listingsCount}
-          </p>
-        </div>
+
         <div className="rounded-[24px] border border-[#e3dacb] bg-[#fffdf9] p-5">
           <p className="text-[11px] font-bold uppercase text-[#13221c]/60">
             Pending Sellers
           </p>
-          <p className="mt-2 font-mono text-2xl font-black">
-            {pendingSellersCount}
+          <p className="mt-2 font-mono text-2xl font-black text-[#13221c]">
+            {Number(pendingSellersCount).toLocaleString()}
           </p>
         </div>
+      </div>
+
+      {/* Monthly Listing & Order Trends */}
+      <div className="rounded-[28px] border border-[#e3dacb] bg-[#fffdf9] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-black">Monthly Listing &amp; Order Trends</h2>
+          <span className="text-xs font-bold text-[#13221c]/60">
+            {combinedMonthlyTrends.length} months
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="mt-4 h-24 animate-pulse rounded-2xl bg-[#f6f2ea]" />
+        ) : combinedMonthlyTrends.length ? (
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {combinedMonthlyTrends.map((row) => (
+              <div
+                key={row.key}
+                className="rounded-2xl border border-[#e3dacb] bg-[#fffdf9] px-4 py-3 text-xs"
+              >
+                <p className="font-black text-[#13221c]">
+                  {formatMonthLabel(row.year, row.month)}
+                </p>
+                <p className="mt-1 text-[#13221c]/70">
+                  Listings: <span className="font-mono font-bold">{row.listings}</span> · Orders:{" "}
+                  <span className="font-mono font-bold">{row.orders}</span>
+                </p>
+                <p className="mt-0.5 text-[#b84a27]">
+                  Revenue: <span className="font-mono font-bold">৳{row.revenue.toLocaleString()}</span>
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-[#13221c]/60">
+            No monthly trend records yet.
+          </p>
+        )}
       </div>
 
       {/* Admin Sections */}
