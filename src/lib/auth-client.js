@@ -6,7 +6,7 @@ const authBase =
   process.env.NEXT_PUBLIC_BETTER_AUTH_URL || "http://localhost:5000";
 
 export const authClient = createAuthClient({
-  baseURL: `${authBase.replace(/\/+$/, "")}/api/auth`,
+  baseURL: authBase.replace(/\/+$/, ""),
 });
 
 export const { useSession, signIn, signUp, signOut } = authClient;
