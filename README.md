@@ -6,7 +6,7 @@ Bechedaw.com enables buyers to discover and order listings, sellers to manage th
 
 ## Live Demo
 
-- **Production URL:** https://bechedaw.com
+- **Production URL:** https://bechedaw-client-dun.vercel.app
 - **Frontend (Local):** http://localhost:3000
 - **Backend / Auth Base (Local):** http://localhost:5000
 
